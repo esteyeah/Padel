@@ -3,7 +3,7 @@
 //  jeu, puis lance la boucle requestAnimationFrame.
 //  Paramètres d'URL utiles : ?demo (bot vs bot direct) · ?quality=low · ?play
 // ============================================================================
-import { Renderer3D } from './render/Renderer3D.js';
+import { Renderer3D, defaultQuality } from './render/Renderer3D.js';
 import { InputManager } from './input/InputManager.js';
 import { HUD } from './ui/HUD.js';
 import { Menu } from './ui/Menu.js';
@@ -32,7 +32,7 @@ const canvas = document.getElementById('game');
 
 let r3d;
 try {
-  r3d = new Renderer3D(canvas, { quality: params.get('quality') || 'high' });
+  r3d = new Renderer3D(canvas, { quality: params.get('quality') || defaultQuality() });
 } catch (err) {
   document.getElementById('fatal').classList.remove('hidden');
   throw err;

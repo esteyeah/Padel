@@ -1235,6 +1235,8 @@ export class Game {
       cs.cp.x += (tx - cs.cp.x) * k; cs.cp.y += (1.75 + SY - cs.cp.y) * k; cs.cp.z += (tz - cs.cp.z) * k;
       cam.position.copy(cs.cp);
       cam.lookAt(p.pos.x, 1.45 + SY, p.pos.z);
+      // HD : mise au point sur celui qui parle (le reste du décor est légèrement flou)
+      this.r3d.setFocus?.(Math.hypot(cam.position.x - p.pos.x, cam.position.y - 1.45 - SY, cam.position.z - p.pos.z));
       this.cameraRig.pos.copy(cam.position);
     }
   }

@@ -109,7 +109,7 @@ export function buildArena(scene, renderer, quality = 'high') {
   key.position.set(3.5, 16, 5);
   key.target.position.set(0, 0, 0);
   key.castShadow = true;
-  key.shadow.mapSize.set(quality === 'high' ? 4096 : 2048, quality === 'high' ? 4096 : 2048);
+  key.shadow.mapSize.set(quality === 'low' ? 2048 : 4096, quality === 'low' ? 2048 : 4096);
   key.shadow.radius = 3;
   Object.assign(key.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 2, far: 55 });
   key.shadow.bias = -0.0004;

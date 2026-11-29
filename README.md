@@ -3,6 +3,12 @@
 Simulation de padel en 3D jouable dans le navigateur (Three.js + Gamepad API).
 Aucun build ni asset externe : tout (court, joueurs, textures, sons) est généré par le code.
 
+## v0.84 — Graphismes Ultra (HD)
+- Nouveau niveau « Ultra (HD) », par défaut sur ordinateur (« Élevés » reste le défaut sur mobile) :
+  rendu sur-échantillonné (au moins 1,5 × la résolution de l'écran, jusqu'à 2,25 × sur écran Retina), anticrénelage multi-échantillons jusqu'à 8 ×, occlusion ambiante plus fine, ombres 4096 px, filtrage anisotrope maximal sur toutes les textures (gazon, décors, visages, cheveux).
+- Cinématiques : profondeur de champ, la caméra fait le point sur le personnage qui parle et adoucit le reste.
+- Résolution adaptative : si la machine ne suit pas, la finesse baisse par paliers puis remonte quand c'est possible.
+
 ## v0.83 — Un vrai club-house
 - Carrière : le club-house est un vrai bâtiment avec un intérieur (enseigne au nom de ton club, porte, vitrines) et six pièces :
   hall-buvette (comptoir, tireuses, étagère de bouteilles, tabourets, tables hautes, télé, ardoise de Dédé), boutique (mur de raquettes, chaussures, portants de maillots, caisse et vendeuse),

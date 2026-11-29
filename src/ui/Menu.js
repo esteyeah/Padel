@@ -7,6 +7,7 @@
 //   settings     ambiance, son, graphismes, contrôles
 //   controls     configurations de manette + réassignation
 // ============================================================================
+import { defaultQuality } from '../render/Renderer3D.js';
 import { ACTIONS, PRESETS } from '../input/InputManager.js';
 import { DRILLS } from '../core/Drills.js';
 import { characterList } from '../career/Characters.js';
@@ -38,7 +39,7 @@ const MATCH = [
 const SETTINGS = [
   { key: 'music', label: 'Musique et ambiance sonore', options: [['on', 'Oui'], ['off', 'Non']] },
   { key: 'commentary', label: 'Commentaire vocal', options: [['on', 'Oui'], ['off', 'Non']] },
-  { key: 'quality', label: 'Graphismes', options: [['high', 'Élevés'], ['low', 'Performance']] },
+  { key: 'quality', label: 'Graphismes', options: [['ultra', 'Ultra (HD)'], ['high', 'Élevés'], ['low', 'Performance']], index: defaultQuality() === 'ultra' ? 0 : 1 },
 ];
 
 export class Menu {

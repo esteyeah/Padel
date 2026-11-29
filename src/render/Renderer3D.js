@@ -11,6 +11,14 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+
+/** Qualité par défaut : Ultra (HD) sur ordinateur, Élevée sur mobile et tablette. */
+export function defaultQuality() {
+  const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+  return mobile ? 'high' : 'ultra';
+}
+const HI = (q) => q === 'high' || q === 'ultra';
 
 /** Étalonnage « retransmission sportive » : contraste, saturation, légère teinte et vignettage. */
 const GradeShader = {
@@ -80,11 +88,13 @@ export class Renderer3D {
 
   /** Chaîne de post-traitement (qualité élevée uniquement), créée à la demande. */
   ensureComposer() {
-    if (this.quality !== 'high') return null;
+    if (!HI(this.quality)) return null;
     if (this.composer) return this.composer;
+    const ultra = this.quality === 'ultra';
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
-    // cible multi-échantillonnée : on garde l'anticrénelage malgré le post-traitement
-    const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
+    // cible multi-échantillonnée : on garde l'anticrénelage malgré le post-traitement (8x en HD)
+    const samples = ultra ? Math.min(8, this.renderer.capabilities.maxSamples || 4) : 4;
+    const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples });
     const c = new EffectComposer(this.renderer, target);
     c.addPass(new RenderPass(this.scene, this.camera));
     // occlusion ambiante : ombres douces dans les recoins (pieds au sol, angles, dessous des bancs)
@@ -92,7 +102,7 @@ export class Renderer3D {
       this.ao = new GTAOPass(this.scene, this.camera, size.x, size.y);
       this.ao.output = GTAOPass.OUTPUT.Default;
       this.ao.blendIntensity = 0.85;
-      this.ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1.2, scale: 1.0, samples: 12 });
+      this.ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1.2, scale: 1.0, samples: ultra ? 16 : 12 });
       this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
       // la passe d'occlusion ignore la découpe (alpha-test) des feuilles, du grillage, du filet :
       // on masque ces objets pendant cette passe, sinon leurs cartes pleines créent des ombres fantômes
@@ -116,6 +126,14 @@ export class Renderer3D {
       };
       c.addPass(this.ao);
     } catch (e) { console.warn('GTAO indisponible', e); }
+    // HD : profondeur de champ pendant les cinématiques (le personnage net, le décor adouci)
+    if (ultra) {
+      try {
+        this.bokeh = new BokehPass(this.scene, this.camera, { focus: 4, aperture: 0.004, maxblur: 0.006 });
+        this.bokeh.enabled = false;
+        c.addPass(this.bokeh);
+      } catch (e) { console.warn('Profondeur de champ indisponible', e); this.bokeh = null; }
+    } else this.bokeh = null;
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.4, 0.5, 0.85);
     c.addPass(this.bloom);
     c.addPass(new OutputPass());
@@ -140,14 +158,19 @@ export class Renderer3D {
   }
 
   applyPixelRatio() {
-    const max = this.quality === 'high' ? 2 : 1.25;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, max));
+    const dpr = devicePixelRatio || 1;
+    // HD : rendu au moins 1,5 fois plus fin que l'écran (sur-échantillonnage), jusqu'à 2,25 sur écran Retina
+    const pr = this.quality === 'ultra' ? Math.min(Math.max(dpr, 1.5), 2.25) : Math.min(dpr, this.quality === 'high' ? 2 : 1.25);
+    this.prMax = pr;
+    this.renderer.setPixelRatio(Math.max(1, Math.min(pr, this.prDyn ?? pr)));
     this.composer?.setPixelRatio(this.renderer.getPixelRatio());
     this.resize();
   }
 
   setQuality(q) {
     if (q === this.quality) return;
+    // la chaîne de post-traitement dépend du niveau (échantillons, profondeur de champ) : on la refait
+    if (this.composer) { this.composer.dispose?.(); this.composer = null; this.grade = null; this.bloom = null; this.ao = null; this.bokeh = null; }
     this.quality = q;
     this.arena.setGlassQuality(q);
     this.applyPixelRatio();
@@ -188,11 +211,55 @@ export class Renderer3D {
     });
   }
 
+  /** Mise au point de la caméra (cinématiques) : distance en mètres ; à rappeler à chaque image. */
+  setFocus(dist) { this._focus = dist; this._focusT = performance.now(); }
+
+  /** Textures nettes même vues de biais : filtrage anisotrope maximal partout (HD). */
+  sharpenTextures() {
+    const max = this.renderer.capabilities.getMaxAnisotropy();
+    this.scene.traverse((o) => {
+      const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const m of ms) {
+        if (m.userData.aniso === max) continue;
+        m.userData.aniso = max;
+        for (const k of ['map', 'normalMap', 'roughnessMap', 'alphaMap', 'emissiveMap', 'aoMap']) {
+          const t = m[k];
+          if (t && t.anisotropy < max) { t.anisotropy = max; t.needsUpdate = true; }
+        }
+      }
+    });
+  }
+
+  /** HD : si la machine ne suit pas (moins de ~40 images/s), on baisse la finesse par paliers ; on la remonte ensuite. */
+  adaptResolution(dt) {
+    if (this.quality !== 'ultra') return;
+    // temps réel entre deux images (la boucle de jeu plafonne dt, on ne s'y fie pas)
+    const now = performance.now(), real = this._lastT ? (now - this._lastT) / 1000 : 0;
+    this._lastT = now;
+    if (!(real > 0) || real > 1) return;
+    dt = real;
+    this._fps = this._fps || { acc: 0, n: 0, t: 0 };
+    const F = this._fps; F.acc += dt; F.n++; F.t += dt;
+    if (F.t < 3) return;
+    const avg = F.acc / F.n; F.acc = 0; F.n = 0; F.t = 0;
+    const cur = this.renderer.getPixelRatio();
+    let next = cur;
+    if (avg > 1 / 40 && cur > 1) next = Math.max(1, cur - 0.25);
+    else if (avg < 1 / 57 && cur < this.prMax) next = Math.min(this.prMax, cur + 0.25);
+    if (next !== cur) { this.prDyn = next; this.renderer.setPixelRatio(next); this.composer?.setPixelRatio(next); this.resize(); }
+  }
+
   render(dt = 1 / 60) {
+    this.adaptResolution(dt);
     this.arena.updateWallFade(this.camera.position, dt);
     this.arena.update(dt);
     const c = this.ensureComposer();
-    this._windT = (this._windT || 0) - 1; if (this._windT <= 0) { this._windT = 120; this.windPatch(); }
+    this._windT = (this._windT || 0) - 1; if (this._windT <= 0) { this._windT = 120; this.windPatch(); if (HI(this.quality)) this.sharpenTextures(); }
+    if (this.bokeh) {
+      const on = this._focus && performance.now() - (this._focusT || 0) < 150;
+      this.bokeh.enabled = !!on;
+      if (on) this.bokeh.uniforms.focus.value = this._focus;
+    }
     if (this.wind) this.wind.value += dt;
     if (c) { if (this.grade) this.grade.uniforms.time.value = (this.grade.uniforms.time.value + dt * 7.3) % 100; c.render(dt); }
     else this.renderer.render(this.scene, this.camera);
