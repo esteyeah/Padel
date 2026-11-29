@@ -3,6 +3,12 @@
 Simulation de padel en 3D jouable dans le navigateur (Three.js + Gamepad API).
 Aucun build ni asset externe : tout (court, joueurs, textures, sons) est généré par le code.
 
+## v0.88 — Salle de muscu jouable, douches, boutique
+- Musculation : trois exercices jouables — développé aux haltères (appuyer dans le vert, la zone rétrécit avec la fatigue, 10 répétitions → Force), tapis de course (alterner deux touches pour tenir l'allure 25 s → Endurance), corde à sauter (sauter en rythme, tempo qui accélère, 20 sauts → Vitesse). Un bon score (70 %) rapporte +1 dans l'attribut, une fois par semaine et par exercice ; le coach fait le bilan.
+- Vestiaires : salle de douches séparée avec porte, carrelage, trois douches avec parois vitrées, mitigeurs et bondes, patères et serviettes, banc ; la porte de la muscu donne sur les vestiaires.
+- Boutique : tee-shirts suspendus correctement sur cintres, perpendiculaires à la tringle.
+- Miroirs plus réalistes (ils ne ressemblent plus à des fenêtres).
+
 ## v0.87 — Club-house refait
 - Plus de murs traversables : une cloison fine n'est plus prise pour une marche ; la caméra se rapproche du joueur au lieu de passer à travers les murs.
 - Nouveau plan : les baies ne donnent que sur le hall, la vitrine de la boutique montre ses présentoirs, les vestiaires ont un mur plein.

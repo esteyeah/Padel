@@ -15,6 +15,7 @@ import { Player, targetFromAim } from '../entities/Player.js';
 import { Avatar } from '../entities/Avatar.js';
 import { AmbientMatch } from './AmbientMatch.js';
 import { Petanque } from './Petanque.js';
+import { GymExercise, GYM } from './Gym.js';
 import { ReplayRecorder, ReplayPlayer } from './Replay.js';
 import { makeAppearance, resolveLook, KITS } from '../entities/Appearance.js';
 import { HumanController } from '../controllers/HumanController.js';
@@ -981,6 +982,11 @@ export class Game {
       R.rc = new THREE.Raycaster();
       R.y = 0;
     }
+    // exercice de musculation en cours
+    if (R.gym) {
+      if (inp.pressed.START) { R.gym.dispose(); R.gym = null; this.hud.hint(''); }
+      else { R.gym.update(dt, inp); this.roamNpcs(dt, true); this.hud.update(dt); return; }
+    }
     // pétanque en cours : le mini-jeu prend la main
     if (R.pet) {
       if (inp.pressed.START) { R.pet.dispose(); R.pet = null; for (const o of R.petDeco || []) o.visible = true; this.hud.hint(''); this.hud.setPower(null); }
@@ -1130,6 +1136,13 @@ export class Game {
     } };
     document.body.classList.add('cinema');
     this.nextLine();
+  }
+
+  /** Lance un exercice de la salle de musculation. */
+  startGym(kind, o) {
+    const R = this.roam; if (!R) return;
+    this.hud.hint('');
+    R.gym = new GymExercise(this, kind, { ...o, onEnd: (score, max) => { R.gym = null; this.players[0].pos.set(o.x - Math.sin(o.yaw) * 0.9, 0, o.z - Math.cos(o.yaw) * 0.9); const lines = o.onEnd?.(score, max) || []; if (lines.length) this.hud.banner(lines[0].label || 'BILAN', lines[0].text, 5); this.cameraRig.snap = true; } });
   }
 
   /** Lance la pétanque contre un personnage présent. */

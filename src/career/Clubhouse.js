@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { npcSpec } from './Career.js';
 import { COACH, genericNpc } from './data/roster.js';
 import { buildClubhouse } from '../render/ClubhouseBuilding.js';
+import { GYM } from '../core/Gym.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -65,11 +66,25 @@ export function startClubhouse(ui) {
     [0, 12.8, 's\'asseoir face au bureau : staff', go('staff')],
     [-2.9, 14.8, 'ouvrir les classeurs : gérer le club', go('club')],
     [1.5, 15.1, 'consulter le classement mondial', go('ranking')],
-    [8, 11.4, 'séance de musculation : entraînement', go('training')],
-    [6.3, 13.6, 'courir sur le tapis : attributs', go('attributes')],
+    [7.6, 13.7, 'faire du développé aux haltères (Force)', gym('press', 7.6, 14.6, 0, [9.6, 1.75, 12.8], [7.6, 1.3, 14.6])],
+    [6.3, 13.6, 'courir sur le tapis (Endurance)', gym('treadmill', 5.4, 13.6, Math.PI, [7.4, 1.6, 13.1], [5.4, 1.0, 13.6], 0.19)],
+    [10.6, 11.6, 'sauter à la corde (Vitesse)', gym('rope', 10.6, 10.7, -Math.PI / 2, [8.4, 1.45, 9.7], [10.6, 1.0, 10.8])],
+    [8, 11.4, 'consulter le programme d\'entraînement', go('training')],
     [-3.0, 6.3, 'regarder les tournois à la télé', go(t ? 'bracket' : 'tournaments')],
     [-0.7, 5.55, 'commander au comptoir', (g) => g.roamLines([{ actor: 'barman', label: 'Dédé, le barman', text: pickFresh('bar', BAR) }], g.actors?.find((a) => a.id === 'barman'))],
   ];
+  /** Exercice de muscu jouable ; un bon score rapporte un point d'attribut (une fois par semaine et par exercice). */
+  function gym(kind, x, z, yaw, cam, look, y = 0) {
+    return (g) => g.startGym(kind, { ...W(x, z), y, yaw, cam: [O.x + cam[0], cam[1], O.z + cam[2]], look: [O.x + look[0], look[1], O.z + look[2]], onEnd: (score, max) => {
+      const def = GYM[kind], week = `${c.season}-${c.weekInSeason}`, ratio = score / max;
+      s.gymDone ??= {};
+      let reward = '';
+      if (ratio >= 0.7 && s.gymDone[kind] !== week && s.attrs[def.attr] < 99) { s.attrs[def.attr] += 1; s.gymDone[kind] = week; reward = ` +1 en ${def.attrLabel} !`; c.save(); }
+      else if (s.gymDone[kind] === week && ratio >= 0.7) reward = ' (point déjà gagné cette semaine)';
+      const res = kind === 'treadmill' ? `${score} % du temps à la bonne allure` : `${score} / ${max} réussis`;
+      return [{ actor: 'coach', label: 'Coach Roméo', text: `${def.label} : ${res}.${reward} ${ratio >= 0.9 ? 'Superbe séance.' : ratio >= 0.7 ? 'Bon travail.' : 'On recommencera. Concentre-toi sur le rythme.'}` }];
+    } });
+  }
   const spots = SP.map(([x, z, label, run]) => ({ ...W(x, z), r: 1.0, label, run }));
   const build = (scene) => {
     const { group } = buildClubhouse({ name: s.club?.name || (owned ? 'Mon club' : 'Club-house (aperçu)'), trophies: s.trophies || [], player: { name: myName, number: s.profile.number ?? 10 }, next: nm ? { opp: oppName, round: nm.round, tournament: nm.tournament?.name } : null, rank: c.rank, money: s.money });
@@ -112,7 +127,7 @@ export function startClubhouse(ui) {
     P('partner', s.partner.name, npcSpec(s.partner, 'blue', 0, true), 9.6, 4.0, 'chat', { faceTo: 'm_lock' }),
     P('m_lock', 'Un joueur du club', gen(2), 8.5, 4.0, 'chat', { faceTo: 'partner' }),
     P('coach', c.hasStaff('coach') ? 'Coach Roméo (ton coach)' : 'Coach Roméo', npcSpec(COACH, 'black', 0, true), 7, 10.4, 'wander', { wander: W(10.0, 13.8) }),
-    P('m_gym', 'Une joueuse à l\'entraînement', gen(3), 10.6, 10.7, 'swing'),
+    P('m_gym', 'Une joueuse à l\'entraînement', gen(3), 10.9, 14.7, 'arms'),
     P('m_bar1', 'Un habitué', gen(4), -2.4, 2.65, 'chat', { faceTo: 'm_bar2' }),
     P('m_bar2', 'Une habituée', gen(5), -2.4, 1.35, 'chat', { faceTo: 'm_bar1' }),
     P('m_bar3', 'Un supporter', gen(6), 2.4, 2.65, 'drink'),

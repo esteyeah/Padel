@@ -73,7 +73,7 @@ export function buildClubhouse(o = {}) {
   const chrome = M(0xc9d0d6, { metalness: 0.95, roughness: 0.18 }), black = M(0x1b1c20, { roughness: 0.45 }), steel = M(0x8a929b, { metalness: 0.8, roughness: 0.35 });
 
   // ======================= SOLS
-  const floor = (w, d, x, z, mat) => { const f = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat); f.rotation.x = -Math.PI / 2; f.position.set(x, 0.012, z); f.receiveShadow = true; g.add(f); };
+  const floor = (w, d, x, z, mat, y = 0.012) => { const f = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat); f.rotation.x = -Math.PI / 2; f.position.set(x, y, z); f.receiveShadow = true; g.add(f); };
   floor(8, 9, 0, 4.5, photo('brown_planks_05', 3, 3.4, 0xffffff, 0.55));               // hall : parquet
   floor(8, 9, -8, 4.5, photo('concrete_floor_02', 2, 2.2, 0xf0ede6, 0.35));            // boutique : béton ciré
   floor(8, 9, 8, 4.5, new THREE.MeshStandardMaterial({ map: tiles(4, 4.5, '#9ab8c6', '#e8eef0'), roughness: 0.3 }));   // vestiaires : carrelage
@@ -134,7 +134,7 @@ export function buildClubhouse(o = {}) {
   box(23.76, H, 0.02, wallIn, 0, H / 2, 15.88);
   // cloisons
   wall(-4, 0, -4, 9, [[3.5, 1.6]]); wall(4, 0, 4, 9, [[3.5, 1.6]]);
-  wall(-12, 9, -4, 9, [[3.7, 1.5]]); wall(4, 9, 12, 9, [[4.3, 1.5]]); wall(-4, 9, 4, 9, [[7, 1.4]]);
+  wall(-12, 9, -4, 9, [[3.7, 1.5]]); wall(4, 9, 12, 9, [[2, 1.5]]); wall(-4, 9, 4, 9, [[7, 1.4]]);
   wall(-4, 9, -4, 16, []); wall(4, 9, 4, 16, []);
   // vitrages des baies (avec menuiserie)
   for (const [x, w, y0, y1] of [[-2.6, 1.7, 0.9, 2.3], [2.6, 1.7, 0.9, 2.3], [-8, 4.2, 0.55, 2.4]]) {
@@ -218,7 +218,13 @@ export function buildClubhouse(o = {}) {
   for (const z of [3.0, 5.6]) {
     for (const dz of [-0.9, 0.9]) { cyl(0.02, 0.02, 1.6, chrome, -7.6, 0.8, z + dz, 8); cyl(0.18, 0.18, 0.02, chrome, -7.6, 0.01, z + dz); }
     const bar = cyl(0.015, 0.015, 1.9, chrome, -7.6, 1.6, z, 8); bar.rotation.x = Math.PI / 2;
-    for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(teeGeo, M(teeCols[(i + (z > 4 ? 3 : 0)) % 8], { roughness: 0.9, side: THREE.DoubleSide })); m.position.set(-7.6, 0.95, z - 0.75 + i * 0.21); m.rotation.y = Math.PI / 2; g.add(m); }
+    for (let i = 0; i < 10; i++) {
+      // tee-shirt sur cintre, perpendiculaire à la tringle (comme en magasin)
+      const zz = z - 0.6 + i * 0.13;
+      const m = new THREE.Mesh(teeGeo, M(teeCols[(i + (z > 4 ? 3 : 0)) % 8], { roughness: 0.9 })); m.position.set(-7.6, 0.96, zz - 0.01); g.add(m);
+      const hook = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.005, 5, 10, Math.PI * 1.4), chrome); hook.position.set(-7.6, 1.6, zz); hook.rotation.y = Math.PI / 2; g.add(hook);
+      box(0.4, 0.015, 0.012, M(0x5d4037), -7.6, 1.55, zz);
+    }
   }
   // présentoir de tubes de balles
   for (let r = 0; r < 3; r++) for (let i = 0; i < 3 - r; i++) { cyl(0.04, 0.04, 0.24, M(0xc6ff00, { roughness: 0.4 }), -9.6 + i * 0.1 + r * 0.05, 0.72 + r * 0.25, 7.4); }
@@ -233,7 +239,7 @@ export function buildClubhouse(o = {}) {
   // ======================= VESTIAIRES
   rooms.locker = { x: 8, z: 4.5 };
   const lockerMat = M(0x546e7a, { metalness: 0.5, roughness: 0.35 }), mineMat = M(0x1565c0, { metalness: 0.5, roughness: 0.35 });
-  for (let i = 0; i < 10; i++) {                                                   // casiers le long du mur est
+  for (let i = 0; i < 9; i++) {                                                    // casiers le long du mur est
     const z = 0.8 + i * 0.62, mine = i === 4;
     box(0.5, 1.95, 0.58, mine ? mineMat : lockerMat, 11.62, 0.98, z);
     for (let v = 0; v < 4; v++) box(0.01, 0.015, 0.36, black, 11.36, 1.55 + v * 0.05, z);          // aérations
@@ -250,10 +256,23 @@ export function buildClubhouse(o = {}) {
   // lavabos et miroir (mur de façade, intérieur)
   box(3.4, 0.12, 0.5, M(0xf5f5f5, { roughness: 0.2 }), 7.6, 0.85, 0.36);
   for (let i = 0; i < 3; i++) { const s = cyl(0.17, 0.12, 0.08, M(0xffffff, { roughness: 0.1 }), 6.6 + i * 1.0, 0.9, 0.38, 20); s.scale.z = 0.8; cyl(0.015, 0.015, 0.2, chrome, 6.6 + i * 1.0, 1.0, 0.18, 8); }
-  box(3.2, 1.0, 0.02, M(0xe4eef3, { metalness: 1, roughness: 0.04 }), 7.6, 1.65, 0.12);
-  // douches (coin nord-est)
-  box(2.0, 2.2, 0.06, M(0xffffff, { map: tiles(2, 2.2, '#cfe3ea', '#ffffff', 10) }), 10.8, 1.1, 8.86);
-  for (const x of [10.3, 11.3]) { cyl(0.012, 0.012, 0.4, chrome, x, 2.2, 8.7, 6); cyl(0.07, 0.05, 0.03, chrome, x, 2.0, 8.6); }
+  box(3.2, 1.0, 0.02, M(0xb9c4ca, { metalness: 0.85, roughness: 0.12, envMapIntensity: 0.35 }), 7.6, 1.65, 0.12);
+  // ---- salle de douches séparée (x 8..12, z 6.2..9), porte depuis les vestiaires
+  wall(8, 6.2, 12, 6.2, [[1.2, 1.1]]); wall(8, 6.2, 8, 9, []);
+  const tileWall = new THREE.MeshStandardMaterial({ map: tiles(3, 2, '#d6e8ee', '#ffffff', 10), roughness: 0.25 });
+  floor(4, 2.8, 10, 7.6, new THREE.MeshStandardMaterial({ map: tiles(3, 2, '#7a98a6', '#c9d6db', 12), roughness: 0.4 }), 0.018);
+  box(3.76, 2.4, 0.02, tileWall, 10, 1.2, 8.88); box(0.02, 2.4, 2.6, tileWall, 11.87, 1.2, 7.6); box(0.02, 2.4, 2.6, tileWall, 8.12, 1.2, 7.6);
+  for (let i = 0; i < 3; i++) {
+    const x = 8.85 + i * 1.15;
+    cyl(0.012, 0.012, 0.35, chrome, x, 2.25, 8.72, 6); cyl(0.09, 0.06, 0.03, chrome, x, 2.05, 8.62, 14);   // pommeau
+    cyl(0.04, 0.04, 0.04, chrome, x, 1.15, 8.84, 12); box(0.12, 0.02, 0.02, chrome, x, 1.15, 8.8);         // mitigeur
+    cyl(0.07, 0.07, 0.005, M(0x9aa3a8, { metalness: 0.8, roughness: 0.3 }), x, 0.015, 8.3, 16);           // bonde
+    if (i < 2) { const sep = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 2.0), glassMat); sep.position.set(x + 0.575, 1.05, 8.4); sep.rotation.y = Math.PI / 2; g.add(sep); box(0.03, 2.0, 0.03, chrome, x + 0.575, 1.0, 7.9); }
+  }
+  for (let i = 0; i < 4; i++) { cyl(0.012, 0.012, 0.08, chrome, 8.3, 1.6, 6.6 + i * 0.4, 6); }                   // patères
+  for (const [z, c] of [[6.6, 0xffffff], [7.4, 0x1e88e5]]) box(0.04, 0.7, 0.35, M(c, { roughness: 1 }), 8.27, 1.25, z);   // serviettes suspendues
+  box(0.4, 0.42, 1.2, M(0xb08a5a, { roughness: 0.6 }), 11.6, 0.21, 6.9);                                         // banc
+  panel(g, ['DOUCHES'], { w: 0.8, h: 0.25, bg: '#0b2a5b', fg: '#ffffff', size: 150, x: 9.2, y: 2.35, z: 6.08, ry: Math.PI, glow: 0.3 });
   panel(g, o.next ? ['PROCHAIN MATCH', { text: o.next.round || '', size: 56 }, { text: `contre ${o.next.opp}`, size: 60 }, { text: o.next.tournament || '', size: 46 }] : ['TABLEAU', { text: 'Pas de match prévu', size: 60 }, { text: 'Inscris-toi à un tournoi', size: 50 }], { w: 1.6, h: 1.1, bg: '#fbfbfb', fg: '#1a1a1a', size: 74, x: 4.13, y: 1.6, z: 6.6, ry: Math.PI / 2, glow: 0.05, frame: 0xb0bec5 });
 
   // ======================= SALLE DES TROPHÉES
@@ -314,6 +333,6 @@ export function buildClubhouse(o = {}) {
   for (const z of [10.2, 11.2]) { const mat = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.7), M(0x1565c0, { roughness: 1 })); mat.rotation.x = -Math.PI / 2; mat.position.set(10.6, 0.02, z); g.add(mat); }
   box(0.08, 2.4, 1.0, M(0xb08a5a, { roughness: 0.6 }), 11.84, 1.2, 12.6);      // espalier
   for (let r = 0; r < 10; r++) { const b = cyl(0.018, 0.018, 0.9, M(0xc8a27a), 11.8, 0.25 + r * 0.22, 12.6, 6); b.rotation.x = Math.PI / 2; }
-  box(3.6, 2.0, 0.02, M(0xe4eef3, { metalness: 1, roughness: 0.04 }), 8, 1.3, 15.86);   // mur miroir
+  box(3.6, 2.0, 0.02, M(0xb9c4ca, { metalness: 0.85, roughness: 0.12, envMapIntensity: 0.35 }), 8, 1.3, 15.86);   // mur miroir
   return { group: g, rooms };
 }

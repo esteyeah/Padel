@@ -855,6 +855,8 @@ export class Avatar {
         else if (s.pose === 'drink') { const sip = Math.max(0, Math.sin(t * 0.9)) ** 6; P.LH.set(0.12 - 0.06 * sip, -0.12 + 0.52 * sip, 0.2 + 0.02 * sip); }
         else if (s.pose === 'chat') { P.H.set(-0.22, -0.2 + 0.12 * Math.max(0, Math.sin(t * 2.3)), 0.18); P.LH.set(0.22, -0.25 + 0.1 * Math.max(0, Math.sin(t * 1.7 + 1)), 0.16); }
         else if (s.pose === 'arms') { P.LH.set(0.04, -0.08, 0.16); P.H.set(-0.04, -0.06, 0.17); }
+        else if (s.pose === 'press') { const k = Math.max(-0.2, s.bouleK || 0); P.H.set(-0.26, 0.24 + 0.46 * k, 0.04); P.LH.set(0.26, 0.24 + 0.46 * k, 0.04); P.D.set(0, 1, 0); P.lean = 0.0; }
+        else if (s.pose === 'rope') { const c = Math.cos(t * 9), sn = Math.sin(t * 9); P.H.set(-0.3 + 0.03 * c, -0.32 + 0.03 * sn, 0.12); P.LH.set(0.3 - 0.03 * c, -0.32 + 0.03 * sn, 0.12); P.lean = 0.05; }
         else if (s.pose === 'boule') {
           // lancer de pétanque par en dessous : bras tendu qui recule puis part vers l'avant
           const k = s.bouleK || 0;
