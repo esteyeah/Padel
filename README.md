@@ -3,6 +3,13 @@
 Simulation de padel en 3D jouable dans le navigateur (Three.js + Gamepad API).
 Aucun build ni asset externe : tout (court, joueurs, textures, sons) est généré par le code.
 
+## v0.87 — Club-house refait
+- Plus de murs traversables : une cloison fine n'est plus prise pour une marche ; la caméra se rapproche du joueur au lieu de passer à travers les murs.
+- Nouveau plan : les baies ne donnent que sur le hall, la vitrine de la boutique montre ses présentoirs, les vestiaires ont un mur plein.
+- Matières : parquet (hall, trophées), béton ciré (boutique), carrelage (vestiaires, douches), moquette (bureau), sol caoutchouc (muscu), plâtre peint, crépi extérieur, faux plafond à dalles avec luminaires encastrés, plinthes et encadrements de portes, toit en tuiles à deux pans.
+- Décor : buvette (comptoir en bois, plan sombre, repose-pieds chromé, étagères éclairées, vraies bouteilles en verre, tireuses, machine à café, frigo vitré, tabourets, tables hautes, coin salon), boutique (vraies raquettes du jeu sur panneau perforé, chaussures, tee-shirts sur portants, tubes de balles, caisse avec écran), vestiaires (casiers numérotés avec aérations et poignées, le tien à ton nom, bancs à lattes, serviettes, sac, lavabos et miroir, douches), salle des trophées (vitrines ouvertes éclairées, tapis rouge, socle pour ton plus beau trophée), bureau (fauteuil, chaises, classeurs, plante, écran du classement), muscu (tapis de course, banc et rack, haltères, kettlebells, espalier, mur miroir).
+- Les arbres et buissons du décor qui tombaient dans le bâtiment sont retirés pendant la visite ; éclairage intérieur neutre.
+
 ## v0.86 — Réactions plus rares, mouvements plus fluides
 - Les joueurs ne réagissent plus après chaque point : seulement après un bel échange (7 frappes ou plus), un point spectaculaire (par 3, par 4, porte) ou un jeu, un set ou le match.
 - Fluidité : rotations amorties (plus de pivot sec), bras qui se replacent en douceur entre les frappes, buste qui part en avant à l'accélération et en arrière au freinage, flexion des jambes plus progressive.

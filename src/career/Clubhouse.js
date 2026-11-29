@@ -55,30 +55,47 @@ export function startClubhouse(ui) {
   const oppName = nm ? nm.opponents.players?.map((q) => q.short).join(' / ') || nm.opponents.name || 'l\'adversaire' : null;
   const go = (screen) => (g) => g.endRoam(() => ui.show(screen));
   const SP = [
-    // boutique
-    [-6.2, 6.3, 'payer en caisse : ouvrir la boutique', go('shop')],
-    [-8, 1.4, 'regarder les raquettes (boutique)', go('shop')],
-    // vestiaires
-    [7.9, 1.3, t ? 'ouvrir ton casier : préparer le prochain match' : 'ouvrir ton casier : choisir un tournoi', go(t ? 'bracket' : 'tournaments')],
-    [4.9, 4.6, 'lire le tableau tactique', go(t ? 'bracket' : 'tournaments')],
-    [11.1, 2.8, 'se regarder dans le miroir (apparence)', (g) => g.endRoam(() => ui.act('look'))],
-    // salle des trophées
-    [-10.4, 12.4, 'admirer la vitrine à trophées', go('trophies')],
-    // bureau
-    [0, 12.9, 's\'asseoir au bureau : staff', go('staff')],
-    [1.7, 13.6, 'gérer le club', go('club')],
-    [0, 15.1, 'consulter le classement mondial', go('ranking')],
-    // musculation
-    [8, 12.8, 'séance de musculation : entraînement', go('training')],
-    [5.2, 12.5, 'courir sur le tapis : attributs', go('attributes')],
-    // hall
-    [-3.2, 4, 'regarder les tournois à la télé', go(t ? 'bracket' : 'tournaments')],
-    [0, 5.75, 'commander au comptoir', (g) => g.roamLines([{ actor: 'barman', label: 'Dédé, le barman', text: pickFresh('bar', BAR) }], g.actors?.find((a) => a.id === 'barman'))],
+    [-5.4, 5.85, 'payer en caisse : ouvrir la boutique', go('shop')],
+    [-10.7, 4.6, 'regarder le mur de raquettes (boutique)', go('shop')],
+    [10.6, 3.28, t ? 'ouvrir ton casier : préparer le prochain match' : 'ouvrir ton casier : choisir un tournoi', go(t ? 'bracket' : 'tournaments')],
+    [5.0, 6.6, 'lire le tableau tactique', go(t ? 'bracket' : 'tournaments')],
+    [7.6, 1.0, 'se regarder dans le miroir (apparence)', (g) => g.endRoam(() => ui.act('look'))],
+    [-10.6, 12.3, 'admirer les vitrines à trophées', go('trophies')],
+    [-8, 13.7, 'regarder ton plus beau trophée', go('trophies')],
+    [0, 12.8, 's\'asseoir face au bureau : staff', go('staff')],
+    [-2.9, 14.8, 'ouvrir les classeurs : gérer le club', go('club')],
+    [1.5, 15.1, 'consulter le classement mondial', go('ranking')],
+    [8, 11.4, 'séance de musculation : entraînement', go('training')],
+    [6.3, 13.6, 'courir sur le tapis : attributs', go('attributes')],
+    [-3.0, 6.3, 'regarder les tournois à la télé', go(t ? 'bracket' : 'tournaments')],
+    [-0.7, 5.55, 'commander au comptoir', (g) => g.roamLines([{ actor: 'barman', label: 'Dédé, le barman', text: pickFresh('bar', BAR) }], g.actors?.find((a) => a.id === 'barman'))],
   ];
   const spots = SP.map(([x, z, label, run]) => ({ ...W(x, z), r: 1.0, label, run }));
   const build = (scene) => {
     const { group } = buildClubhouse({ name: s.club?.name || (owned ? 'Mon club' : 'Club-house (aperçu)'), trophies: s.trophies || [], player: { name: myName, number: s.profile.number ?? 10 }, next: nm ? { opp: oppName, round: nm.round, tournament: nm.tournament?.name } : null, rank: c.rank, money: s.money });
     group.position.set(O.x, 0, O.z);
+    // on retire du décor tout ce qui tombe dans l'emprise du bâtiment (arbres, buissons…), rétabli en sortant
+    const fx0 = O.x - 13, fx1 = O.x + 13, fz0 = O.z - 3, fz1 = O.z + 17.5;
+    const inside = (x, z) => x > fx0 && x < fx1 && z > fz0 && z < fz1;
+    const hidden = [], m4 = new THREE.Matrix4(), v = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    scene.updateMatrixWorld(true);
+    const skip = new Set([...game.players, ...(game.actors || [])].map((q) => q.avatar.root));
+    const walk = (ob) => { if (skip.has(ob)) return; visit(ob); for (const ch of ob.children) walk(ch); };
+    const visit = (ob) => {
+      if (!ob.isMesh || ob.isSkinnedMesh) return;
+      if (ob.isInstancedMesh) {
+        for (let i = 0; i < ob.count; i++) {
+          ob.getMatrixAt(i, m4); v.setFromMatrixPosition(m4).applyMatrix4(ob.matrixWorld);
+          if (inside(v.x, v.z)) { hidden.push({ ob, i, m: m4.clone() }); ob.setMatrixAt(i, zero); ob.instanceMatrix.needsUpdate = true; }
+        }
+        return;
+      }
+      if (!ob.geometry.boundingSphere) ob.geometry.computeBoundingSphere();
+      const bs = ob.geometry.boundingSphere; v.copy(bs.center).applyMatrix4(ob.matrixWorld);
+      if (bs.radius * ob.matrixWorld.getMaxScaleOnAxis() < 7 && inside(v.x, v.z) && ob.visible) { hidden.push({ ob }); ob.visible = false; }
+    };
+    walk(scene);
+    game.roam.onEnd = () => { for (const h of hidden) { if (h.m) { h.ob.setMatrixAt(h.i, h.m); h.ob.instanceMatrix.needsUpdate = true; } else h.ob.visible = true; } };
     // parvis devant l'entrée
     const pav = new THREE.Mesh(new THREE.PlaneGeometry(26, 8), new THREE.MeshStandardMaterial({ color: 0xbdb6aa, roughness: 0.9 }));
     pav.rotation.x = -Math.PI / 2; pav.position.set(0, 0.01, -4); group.add(pav);
@@ -90,19 +107,20 @@ export function startClubhouse(ui) {
   const gen = (k) => npcSpec(genericNpc(rnd, 25 + Math.floor(rnd() * 35)), ['red', 'green', 'orange', 'white', 'blue', 'black'][k % 6], 0, true);
   const P = (id, label, spec, x, z, act, extra = {}) => ({ id, label, spec, ...W(x, z), act, ...extra });
   const people = [
-    P('barman', 'Dédé, le barman', gen(0), 0, 7.2, 'drink'),
-    P('cashier', 'La vendeuse', gen(1), -6.2, 7.6, 'phone'),
-    P('partner', s.partner.name, npcSpec(s.partner, 'blue', 0, true), 9.2, 3.4, 'chat', { faceTo: 'm_lock' }),
-    P('m_lock', 'Un joueur du club', gen(2), 7.6, 3.4, 'chat', { faceTo: 'partner' }),
-    P('coach', c.hasStaff('coach') ? 'Coach Roméo (ton coach)' : 'Coach Roméo', npcSpec(COACH, 'black', 0, true), 7, 10.6, 'wander', { wander: W(10.2, 13.6) }),
-    P('m_gym', 'Une joueuse à l\'entraînement', gen(3), 5.2, 14.2, 'swing'),
-    P('m_bar1', 'Un habitué', gen(4), -2.4, 3.0, 'chat', { faceTo: 'm_bar2' }),
-    P('m_bar2', 'Une habituée', gen(5), -2.4, 1.8, 'chat', { faceTo: 'm_bar1' }),
-    P('m_bar3', 'Un supporter', gen(6), 2.4, 4.8, 'drink'),
-    P('m_bar4', 'Un membre du club', gen(7), 2.0, 2.0, 'phone'),
-    P('m_tro', 'Un visiteur', gen(8), -8.5, 11.2, 'arms'),
-    P('secretary', 'La secrétaire du club', gen(9), -1.6, 15.0, 'phone'),
+    P('barman', 'Dédé, le barman', gen(0), -0.7, 7.7, 'drink'),
+    P('cashier', 'La vendeuse', gen(1), -5.4, 7.3, 'phone'),
+    P('partner', s.partner.name, npcSpec(s.partner, 'blue', 0, true), 9.6, 4.0, 'chat', { faceTo: 'm_lock' }),
+    P('m_lock', 'Un joueur du club', gen(2), 8.5, 4.0, 'chat', { faceTo: 'partner' }),
+    P('coach', c.hasStaff('coach') ? 'Coach Roméo (ton coach)' : 'Coach Roméo', npcSpec(COACH, 'black', 0, true), 7, 10.4, 'wander', { wander: W(10.0, 13.8) }),
+    P('m_gym', 'Une joueuse à l\'entraînement', gen(3), 10.6, 10.7, 'swing'),
+    P('m_bar1', 'Un habitué', gen(4), -2.4, 2.65, 'chat', { faceTo: 'm_bar2' }),
+    P('m_bar2', 'Une habituée', gen(5), -2.4, 1.35, 'chat', { faceTo: 'm_bar1' }),
+    P('m_bar3', 'Un supporter', gen(6), 2.4, 2.65, 'drink'),
+    P('m_bar4', 'Un membre du club', gen(7), 1.2, 5.6, 'phone'),
+    P('m_tro', 'Un visiteur', gen(8), -8.9, 12.0, 'arms'),
+    P('secretary', 'La secrétaire du club', gen(9), -1.3, 14.6, 'phone'),
   ];
+
   const acts = Object.fromEntries(people.map((p) => [p.id, { act: p.act, faceTo: p.faceTo || null, wander: p.wander || null }]));
   const actors = people.map((p, i) => ({ id: p.id, label: p.label, side: 1, x: p.x, z: p.z, yaw: i * 1.7, appearance: { ...p.spec.appearance, name: p.spec.name } }));
   const talk = (id) => {
@@ -117,10 +135,10 @@ export function startClubhouse(ui) {
   };
   ui.hide();
   game.start({
-    mode: 'career', sceneOnly: true, format: '1v1', sets: 1, matchTiebreak: 7, venue: owned ? 'myclub' : 'club', club: owned ? s.club : null, ambiance: 'sunset',
+    mode: 'career', sceneOnly: true, format: '1v1', sets: 1, matchTiebreak: 7, venue: owned ? 'myclub' : 'club', club: owned ? s.club : null, ambiance: 'day',
     lineup: { near: [{ ...c.humanSpec(c.lookFor(), 0), lane: 0 }], far: [{ ...npcSpec(genericNpc(rnd, 30), 'red', 0), lane: 0 }] },
     actors, party: false,
-    roam: { camDist: 2.1, bounds: [O.x - 11.7, O.x + 11.7, O.z - 6, O.z + 15.7], startYaw: Math.PI, acts, spots, build, talk },
+    roam: { camDist: 2.0, camH: 1.75, bounds: [O.x - 11.7, O.x + 11.7, O.z - 6, O.z + 15.7], startYaw: Math.PI, acts, spots, build, talk },
     onStarted: (g) => { g.players[0].pos.set(O.x, 0, O.z - 2.5); g.players[0].avatar.racket.visible = false; if (!owned) g.hud.banner('CLUB-HOUSE', 'Aperçu : achète ton club pour en faire le tien', 3); },
     onSceneEnd: () => ui.show('hub'),
   });

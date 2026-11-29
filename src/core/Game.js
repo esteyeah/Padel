@@ -1010,7 +1010,8 @@ export class Game {
         const q = hit.point.clone().addScaledVector(dir, 0.12);
         R.rc.set(new THREE.Vector3(q.x, R.y + 0.55, q.z), new THREE.Vector3(0, -1, 0)); R.rc.far = 0.75;
         const top = R.rc.intersectObjects(R.col, false)[0];
-        if (top && top.point.y <= R.y + 0.5 && h < 0.9) continue;
+        // (seulement si c'est bien le dessus de ce même obstacle : un mur fin n'est pas une marche)
+        if (top && top.object === hit.object && top.point.y <= R.y + 0.5 && h < 0.9) continue;
         return true;
       }
       return false;
@@ -1055,9 +1056,16 @@ export class Game {
     if (action && inp.pressed.A) { action.run(); return; }
     // caméra à l'épaule, derrière le joueur
     const cd = R.camDist || 3.4;
-    const want = new THREE.Vector3(p.x - fx * cd, R.y + 2.0, p.z - fz * cd);
+    const want = new THREE.Vector3(p.x - fx * cd, R.y + (R.camH || 2.0), p.z - fz * cd);
+    // la caméra ne traverse pas les murs : elle se rapproche du joueur s'il y a un obstacle derrière lui
+    {
+      const head = new THREE.Vector3(p.x, R.y + 1.5, p.z), dir = want.clone().sub(head), len = dir.length();
+      R.rc.set(head, dir.normalize()); R.rc.far = len + 0.2;
+      const hit = R.rc.intersectObjects(R.col, false)[0];
+      if (hit) want.copy(head).addScaledVector(dir, Math.max(0.35, hit.distance - 0.25));
+    }
     R.cam = R.cam || want.clone();
-    R.cam.lerp(want, 1 - Math.exp(-dt * 6));
+    R.cam.lerp(want, 1 - Math.exp(-dt * 10));
     cam.position.copy(R.cam);
     cam.lookAt(p.x + fx * 1.2, R.y + 1.25, p.z + fz * 1.2);
     this.effects.setReticle(0, 0, false); this.effects.setPlayerRing(null);
@@ -1137,6 +1145,7 @@ export class Game {
 
   endRoam(next = null) {
     const cb = next || this.opts.onSceneEnd;
+    this.roam?.onEnd?.();
     for (const m of this.roam?.matches || []) m.dispose();
     if (this.roam?.props) this.scene.remove(this.roam.props);
     this.roam?.pet?.dispose();
