@@ -793,7 +793,9 @@ export class Avatar {
     let dy = s.yaw - this.yaw;
     while (dy > Math.PI) dy -= Math.PI * 2;
     while (dy < -Math.PI) dy += Math.PI * 2;
-    this.yaw += dy * (1 - Math.exp(-dt * 12));
+    // rotation amortie (vitesse angulaire lissée) : pas de pivot sec
+    this._yv = (this._yv || 0) + (dy * 90 - (this._yv || 0) * 17) * dt;
+    this.yaw += this._yv * dt;
     this.root.rotation.set(0, this.yaw, 0);
 
     // ---------------- bras (cinématique inverse) + flexion
@@ -936,7 +938,7 @@ export class Avatar {
     }
     const ik = this.ik || (this.ik = { H: P.H.clone(), D: P.D.clone(), F: P.F.clone(), LH: P.LH.clone(), twist: 0, hips: 0, lean: 0.1 });
     // lissage : rapide mais jamais instantané (sauf l'impact, la raquette doit être sur la balle)
-    const kk = snap ? (s.swing.t < s.swing.dur * 0.12 ? 1 - Math.exp(-dt * 60) : 1 - Math.exp(-dt * 22)) : 1 - Math.exp(-dt * 9);
+    const kk = snap ? (s.swing.t < s.swing.dur * 0.12 ? 1 - Math.exp(-dt * 60) : 1 - Math.exp(-dt * 16)) : 1 - Math.exp(-dt * (s.armed ? 9 : 5.5));
     ik.H.lerp(P.H, kk); ik.D.lerp(P.D, kk); ik.F.lerp(P.F, kk); ik.LH.lerp(P.LH, 1 - Math.exp(-dt * 10));
     ik.twist += (P.twist - ik.twist) * kk * 0.8; ik.hips += (P.hips - ik.hips) * kk * 0.7; ik.lean += (P.lean - ik.lean) * (1 - Math.exp(-dt * 10));
     const over = st.kind === 'over' && st.mode !== 'idle';
@@ -951,7 +953,7 @@ export class Avatar {
     const g = clamp((s.speed - 0.15) / 1.3, 0, 1);
     if (!s.swing && !s.armed) crouchT = s.ready ? 1.1 * this.sty.crouch - 0.6 * g - 0.2 * run : 0.35;
     if (this.slideT > 0) crouchT = Math.max(crouchT, 1.55);
-    this.crouch += (crouchT - this.crouch) * (1 - Math.exp(-dt * 8));
+    this.crouch += (crouchT - this.crouch) * (1 - Math.exp(-dt * 6));
     const c = this.crouch * (1 - run * 0.4);
     const base = 0.27 * c; // angle de cuisse (et de tibia) par rapport à la verticale
     let drop = (THIGH + SHIN) * (1 - Math.cos(base));
@@ -1007,7 +1009,10 @@ export class Avatar {
     this.body.position.y = jump;
 
     // buste, rotation des épaules, tête vers la balle
-    this.spine.rotation.x += ((lean + run * 0.12 * Math.max(0, fwdK)) - this.spine.rotation.x) * (1 - Math.exp(-dt * 10));
+    // inertie : le buste part en avant quand on accélère, en arrière quand on freine
+    const sp0 = this._accS ?? s.speed; const acc = dt > 0 ? (s.speed - sp0) / dt : 0; this._accS = s.speed;
+    this._accL = (this._accL || 0) + (Math.max(-0.18, Math.min(0.18, acc * 0.02)) - (this._accL || 0)) * (1 - Math.exp(-dt * 6));
+    this.spine.rotation.x += ((lean + run * 0.12 * Math.max(0, fwdK) + this._accL) - this.spine.rotation.x) * (1 - Math.exp(-dt * 7));
     this.chest.rotation.y = twist - this.pelvis.rotation.y - (moving ? Math.sin(ph) * 0.12 * g * fwdA : 0);
     this.chest.rotation.z = sideK * run * 0.06 - this.pelvis.rotation.z * 0.8;
     const look = clamp((s.look || 0) - this.chest.rotation.y, -1.0, 1.0);

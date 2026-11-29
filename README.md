@@ -3,6 +3,10 @@
 Simulation de padel en 3D jouable dans le navigateur (Three.js + Gamepad API).
 Aucun build ni asset externe : tout (court, joueurs, textures, sons) est généré par le code.
 
+## v0.86 — Réactions plus rares, mouvements plus fluides
+- Les joueurs ne réagissent plus après chaque point : seulement après un bel échange (7 frappes ou plus), un point spectaculaire (par 3, par 4, porte) ou un jeu, un set ou le match.
+- Fluidité : rotations amorties (plus de pivot sec), bras qui se replacent en douceur entre les frappes, buste qui part en avant à l'accélération et en arrière au freinage, flexion des jambes plus progressive.
+
 ## v0.85 — Matières, gestes et spectateurs
 - Matières : usure du gazon à l'échelle du court (zones piétinées plus claires au fond, au service et au filet, sable le long des vitres, variations de teinte), peinture des lignes usée et sablée, peinture poudrée sur les poteaux et cadres.
 - Joueurs : réactions variées après un point (poing serré, raquette et bras levés, applaudissements, doigt vers le ciel, « vamos », main tendue au partenaire — les deux partenaires se tapent dans la main quand ils sont proches ; mains sur les hanches, sur la tête, raquette qui tapote la chaussure, regard au ciel, mains sur les genoux), jamais deux fois la même de suite ; gestes entre les points (vérifier son tamis, s'essuyer le front, faire tourner la raquette) ; glissade jambes écartées après un gros coup de frein.

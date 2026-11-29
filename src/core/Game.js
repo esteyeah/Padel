@@ -666,10 +666,12 @@ export class Game {
     if (this.rallyHits >= 6 || res.game) this.sfx.crowd(excite);
     this.r3d.arena.cheer(Math.max(excite, 0.25));
     if (this.human) this.input.rumble(mine ? 0.2 : 0.6, mine ? 0.6 : 0.2, 160);
-    for (const q of this.players) q.avatar.setMood?.(q.side === d.winner ? 'joy' : 'sad', res.match ? 2.6 : 1.9);
+    // réactions seulement après un bel échange, un point spectaculaire ou un point important
+    const bigPoint = this.rallyHits >= 7 || res.game || res.set || res.match || /por tres|por cuatro|porte/i.test(d.reason || '');
+    if (bigPoint) for (const q of this.players) q.avatar.setMood?.(q.side === d.winner ? 'joy' : 'sad', res.match ? 2.6 : 1.9);
     // partenaires proches : ils se tapent dans la main
     const win = this.teams[d.winner] || [];
-    if (win.length === 2 && win[0].pos.distanceTo(win[1].pos) < 3.2 && Math.random() < 0.4) for (const q of win) q.avatar.setMood?.('joy', 1.9, 'five');
+    if (bigPoint && win.length === 2 && win[0].pos.distanceTo(win[1].pos) < 3.2 && Math.random() < 0.4) for (const q of win) q.avatar.setMood?.('joy', 1.9, 'five');
     this.afterPoint(res.match ? 'match' : 'next', res.match ? 2.6 : 2.0);
   }
 
