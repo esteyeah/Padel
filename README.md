@@ -3,6 +3,12 @@
 Simulation de padel en 3D jouable dans le navigateur (Three.js + Gamepad API).
 Aucun build ni asset externe : tout (court, joueurs, textures, sons) est généré par le code.
 
+## v0.89 — Photos avec les fans
+- Club-house : des membres demandent parfois une photo. Accepter lance une cinématique (vous vous mettez côte à côte, bras autour de l'épaule, « Souriez ! », flash) et fait monter ta popularité ; refuser la fait baisser. La popularité s'affiche dans l'accueil de la carrière.
+- Casquettes : la visière est collée à la calotte (plus de jour entre les deux).
+- Vitrine de la boutique : raquettes posées pile sur leur socle.
+- Douches : les parois vitrées bloquent des deux côtés.
+
 ## v0.88 — Salle de muscu jouable, douches, boutique
 - Musculation : trois exercices jouables — développé aux haltères (appuyer dans le vert, la zone rétrécit avec la fatigue, 10 répétitions → Force), tapis de course (alterner deux touches pour tenir l'allure 25 s → Endurance), corde à sauter (sauter en rythme, tempo qui accélère, 20 sauts → Vitesse). Un bon score (70 %) rapporte +1 dans l'attribut, une fois par semaine et par exercice ; le coach fait le bilan.
 - Vestiaires : salle de douches séparée avec porte, carrelage, trois douches avec parois vitrées, mitigeurs et bondes, patères et serviettes, banc ; la porte de la muscu donne sur les vestiaires.

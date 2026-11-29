@@ -69,7 +69,7 @@ export function buildClubhouse(o = {}) {
   const add = (mesh, x, y, z, ry = 0) => { mesh.position.set(x, y, z); mesh.rotation.y = ry; mesh.receiveShadow = true; g.add(mesh); return mesh; };
   const box = (w, h, d, mat, x, y, z, ry = 0) => add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat), x, y, z, ry);
   const cyl = (r1, r2, h, mat, x, y, z, seg = 16) => add(new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg), mat), x, y, z);
-  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xdff2fa, transparent: true, opacity: 0.18, roughness: 0.03, metalness: 0.1, depthWrite: false });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xdff2fa, transparent: true, opacity: 0.18, roughness: 0.03, metalness: 0.1, depthWrite: false, side: THREE.DoubleSide });   // double face : on ne traverse pas les vitres
   const chrome = M(0xc9d0d6, { metalness: 0.95, roughness: 0.18 }), black = M(0x1b1c20, { roughness: 0.45 }), steel = M(0x8a929b, { metalness: 0.8, roughness: 0.35 });
 
   // ======================= SOLS
@@ -234,7 +234,14 @@ export function buildClubhouse(o = {}) {
   box(0.35, 0.25, 0.04, black, -5.8, 1.22, 6.55); box(0.33, 0.2, 0.01, M(0x00e5ff, { emissive: 0x00a3c4, emissiveIntensity: 0.6 }), -5.8, 1.22, 6.52);
   panel(g, ['BOUTIQUE', { text: 'Raquettes · chaussures · tenues', size: 44 }], { w: 2.4, h: 0.7, bg: '#c62828', size: 96, x: -8, y: 2.65, z: 8.88, ry: Math.PI, glow: 0.35 });
   // vitrine : deux présentoirs visibles depuis la rue
-  for (const x of [-9.4, -6.6]) { box(0.6, 0.5, 0.6, M(0xffffff), x, 0.25, 0.7); const rk = makeRacketMesh(RACKETS[x < -8 ? 2 : 1]); rk.position.set(x, 0.85, 0.7); rk.rotation.set(0, 0, Math.PI / 2); g.add(rk); }
+  for (const x of [-9.4, -6.6]) {
+    box(0.6, 0.5, 0.6, M(0xffffff), x, 0.25, 0.7);
+    // raquette debout sur son socle, posée pile dessus (calée sur sa boîte englobante)
+    const rk = makeRacketMesh(RACKETS[x < -8 ? 2 : 1]); rk.rotation.set(0, 0, Math.PI / 2); rk.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(rk);
+    rk.position.set(x - (bb.min.x + bb.max.x) / 2, 0.505 - bb.min.y, 0.7 - (bb.min.z + bb.max.z) / 2);
+    g.add(rk);
+  }
 
   // ======================= VESTIAIRES
   rooms.locker = { x: 8, z: 4.5 };

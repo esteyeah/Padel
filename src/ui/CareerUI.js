@@ -436,6 +436,7 @@ export class CareerUI {
       <div class="c-foot">${s.stats.won} victoire${s.stats.won > 1 ? 's' : ''} sur ${s.stats.played} match${s.stats.played > 1 ? 's' : ''} · ${s.stats.titles} titre${s.stats.titles > 1 ? 's' : ''}
         · ${s.stats.missions || 0} mission${(s.stats.missions || 0) > 1 ? 's' : ''} réussie${(s.stats.missions || 0) > 1 ? 's' : ''}
         · meilleur classement : ${rankLabel(s.stats.bestRank)}
+        · popularité : ${s.popularity ?? 50} / 100
         <button class="c-link" data-nav data-act="goto" data-arg="erase">Effacer la carrière</button></div>`;
   }
 

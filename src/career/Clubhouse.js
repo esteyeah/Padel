@@ -146,6 +146,25 @@ export function startClubhouse(ui) {
     if (id === 'barman') return [L(pickFresh('bar', BAR))];
     if (id === 'cashier') return [L(pickFresh('shopTalk', SHOP))];
     if (id === 'secretary') return [L(pickFresh('secretary', SECRETARY(c, owned)))];
+    // certains membres demandent une photo : accepter fait plaisir, refuser fait baisser ta popularité
+    const asked = (game.roam.asked ??= new Set());
+    if (id.startsWith('m_') && !asked.has(id) && Math.random() < 0.5) {
+      asked.add(id);
+      return [
+        L(pick([`Excuse-moi ${myName}… on peut faire une photo ensemble ? C'est pour mon fils, il est fan de toi.`, 'Je peux avoir une photo avec toi ? Mes potes ne vont jamais me croire !', 'Une petite photo souvenir ? Promis, ça prend deux secondes.'])),
+        { side: 1, label: myName, text: 'Une photo ?', choices: [{ label: 'Avec plaisir !' }, { label: 'Désolé, pas maintenant' }], onChoose: (k, g) => {
+          if (k === 0) {
+            s.popularity = Math.min(100, (s.popularity ?? 50) + 1); c.save();
+            const ac = g.actors?.find((a) => a.id === id);
+            g.roam.pending = (gg) => gg.photoScene(ac, () => gg.roamLines([L(pick(['Merci mille fois ! Je la mets en fond d\'écran.', 'Trop bien ! Elle est parfaite.', 'Mon fils va devenir fou. Merci !']))], ac));
+            return [L('Génial ! Attends, je demande à mon ami de la prendre.')];
+          }
+          s.popularity = Math.max(0, (s.popularity ?? 50) - 4); c.save();
+          g.hud.banner('POPULARITÉ EN BAISSE', `Popularité : ${s.popularity}`, 2.2);
+          return [L(pick(['Ah… d\'accord. Tant pis.', 'Pas grave… enfin, si, un peu.', 'Je pensais que tu étais plus sympa que ça.']))];
+        } },
+      ];
+    }
     return [L(pickFresh('member', memberLines(c, myName)))];
   };
   ui.hide();

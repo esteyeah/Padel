@@ -982,6 +982,7 @@ export class Game {
       R.rc = new THREE.Raycaster();
       R.y = 0;
     }
+    if (R.photo) { this.updatePhoto(dt); this.roamNpcs(dt, true); return; }
     // exercice de musculation en cours
     if (R.gym) {
       if (inp.pressed.START) { R.gym.dispose(); R.gym = null; this.hud.hint(''); }
@@ -1136,6 +1137,49 @@ export class Game {
     } };
     document.body.classList.add('cinema');
     this.nextLine();
+  }
+
+  /** Cinématique « photo souvenir » : toi et la personne côte à côte, l'appareil en face, flash. */
+  photoScene(ac, onDone) {
+    const R = this.roam, me = this.players[0];
+    const mx = (me.pos.x + ac.pos.x) / 2, mz = (me.pos.z + ac.pos.z) / 2;
+    const ang = Math.atan2(ac.pos.x - me.pos.x, ac.pos.z - me.pos.z) + Math.PI / 2;   // direction de l'objectif
+    const dx = Math.sin(ang), dz = Math.cos(ang), sx = Math.cos(ang), sz = -Math.sin(ang);
+    R.photo = { t: 0, ac, onDone, spot: [mx, mz], dir: [dx, dz], side: [sx, sz], flashed: false, from: [ac.pos.x, ac.pos.z] };
+    this.hud.hint('');
+  }
+
+  updatePhoto(dt) {
+    const R = this.roam, P = R.photo, me = this.players[0], ac = P.ac, cam = this.cameraRig.camera;
+    P.t += dt;
+    const [mx, mz] = P.spot, [dx, dz] = P.dir, [sx, sz] = P.side, Y = R.y || 0;
+    // on se rapproche, épaule contre épaule, face à l'objectif
+    const k = Math.min(1, P.t / 0.8);
+    me.pos.x += (mx - sx * 0.32 - me.pos.x) * k * 0.2; me.pos.z += (mz - sz * 0.32 - me.pos.z) * k * 0.2;
+    ac.pos.x += (mx + sx * 0.32 - ac.pos.x) * k * 0.2; ac.pos.z += (mz + sz * 0.32 - ac.pos.z) * k * 0.2;
+    const yaw = Math.atan2(dx, dz);
+    me.avatar.root.position.set(me.pos.x, Y, me.pos.z); ac.avatar.root.position.set(ac.pos.x, ac.avatar.root.position.y, ac.pos.z);
+    const pose = P.t > 0.9 ? 'photo' : null;
+    me.avatar.animate(dt, { speed: 0, fwd: 0, side: 0, yaw, look: 0, ready: false, armed: null, swing: null, casual: true, pose: pose && 'photoL' });
+    ac.avatar.animate(dt, { speed: 0, fwd: 0, side: 0, yaw, look: 0, ready: false, armed: null, swing: null, casual: true, pose: pose && 'photoR' });
+    me.avatar.talking = ac.avatar.talking = P.t > 1.0 && P.t < 1.6;   // « cheese ! »
+    // l'appareil (le téléphone de son ami) en face, à hauteur d'yeux
+    cam.position.set(mx + dx * 2.2, Y + 1.55, mz + dz * 2.2); cam.lookAt(mx, Y + 1.35, mz);
+    this.r3d.setFocus?.(2.2);
+    if (P.t > 0.5 && P.t < 0.55) this.hud.banner('', 'Souriez !', 0.9);
+    if (!P.flashed && P.t > 1.7) {
+      P.flashed = true;
+      this.sfx.hit?.(2, { type: 'drop' });
+      const f = document.createElement('div');
+      f.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0.95;pointer-events:none;z-index:50;transition:opacity 0.6s';
+      document.body.appendChild(f); requestAnimationFrame(() => { f.style.opacity = '0'; }); setTimeout(() => f.remove(), 700);
+    }
+    if (P.t > 3.0) {
+      R.photo = null; me.avatar.talking = ac.avatar.talking = false;
+      this.hud.banner('PHOTO SOUVENIR', 'Elle fera plaisir à quelqu\'un', 2.2);
+      P.onDone?.();
+    }
+    this.hud.update(dt);
   }
 
   /** Lance un exercice de la salle de musculation. */
