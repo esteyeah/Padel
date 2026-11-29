@@ -733,7 +733,14 @@ export class Avatar {
   }
 
   /** Réaction après un point : 'joy' (poing levé), 'sad' (mains sur les hanches, tête basse). */
-  setMood(kind, dur = 2.2) { this.mood = kind; this.moodT = dur; this.moodDur = dur; }
+  setMood(kind, dur = 2.2, variant = null) {
+    this.mood = kind; this.moodT = dur; this.moodDur = dur;
+    // chacun réagit à sa façon, et pas deux fois pareil de suite
+    const V = kind === 'joy' ? ['fist', 'racket', 'clap', 'point', 'vamos', 'five'] : ['hips', 'head', 'tap', 'sky', 'knees'];
+    let v = variant || V[Math.floor(Math.random() * V.length)];
+    if (!variant && v === this.moodVar) v = V[(V.indexOf(v) + 1) % V.length];
+    this.moodVar = v;
+  }
 
   /** Visage : clignements, bouche (parole, cri d'effort, joie), plissement des yeux. */
   animFace(dt, s) {
@@ -867,16 +874,42 @@ export class Avatar {
     // réactions après un point
     if (this.moodT > 0) this.moodT -= dt;
     const mood = this.moodT > 0 && (st.mode === 'idle' || st.mode === 'run') ? this.mood : null;
+    const mv = this.moodVar;
+    this._mt = (this._mt || 0) + dt;
     if (mood === 'joy') {
-      const u = 1 - this.moodT / this.moodDur, pump = Math.max(0, Math.sin(u * Math.PI * 5));
-      P.LH.set(0.27, 0.12 + 0.26 * pump, 0.2);                   // poing serré, « allez ! »
-      P.H.set(-0.42, 0.42 + 0.08 * pump, 0.02); P.D.set(-0.45, 1, -0.05); P.F.set(0, 0, 1);   // raquette levée sur le côté
-      P.lean -= 0.06;
+      const u = 1 - this.moodT / this.moodDur, pump = Math.max(0, Math.sin(u * Math.PI * 5)), t = this._mt;
+      if (mv === 'racket') { P.H.set(-0.3, 0.62 + 0.05 * pump, 0.05); P.D.set(0, 1, 0.1); P.F.set(0, 0, 1); P.LH.set(0.3, 0.6 + 0.05 * pump, 0.05); P.lean -= 0.1; }
+      else if (mv === 'clap') { const k = Math.abs(Math.sin(t * 11)); P.LH.set(0.05 + 0.13 * k, 0.05, 0.32); P.H.set(-0.05 - 0.13 * k, 0.05, 0.32); P.D.set(-0.35, -0.75, 0.55); P.F.set(1, 0, 0); }
+      else if (mv === 'point') { P.LH.set(0.14, 0.72, 0.12); P.H.set(-0.26, -0.4, 0.1); P.D.set(-0.1, -1, 0.3); P.F.set(1, 0, 0); P.lean -= 0.08; }
+      else if (mv === 'vamos') { P.LH.set(0.22, -0.08 + 0.06 * pump, 0.26); P.H.set(-0.22, -0.08 + 0.06 * pump, 0.26); P.D.set(-0.2, -0.6, 0.8); P.F.set(1, 0, 0); P.lean += 0.25; }
+      else if (mv === 'five') { P.LH.set(0.46, 0.28, 0.22); P.H.set(-0.26, -0.35, 0.12); P.D.set(-0.1, -1, 0.3); P.F.set(1, 0, 0); }
+      else { P.LH.set(0.27, 0.12 + 0.26 * pump, 0.2); P.H.set(-0.42, 0.42 + 0.08 * pump, 0.02); P.D.set(-0.45, 1, -0.05); P.F.set(0, 0, 1); P.lean -= 0.06; }   // poing serré, raquette levée
     } else if (mood === 'sad') {
-      P.LH.set(0.2, -0.2, -0.04);                                 // mains sur les hanches
-      P.H.set(-0.21, -0.22, -0.02); P.D.set(-0.2, -1, 0.15); P.F.set(1, 0, 0);
-      P.lean += 0.12;
+      const t = this._mt;
+      if (mv === 'head') { P.LH.set(0.1, 0.6, 0.03); P.H.set(-0.12, 0.58, 0.03); P.D.set(0.1, 1, -0.4); P.F.set(1, 0, 0); }
+      else if (mv === 'tap') { P.H.set(-0.24, -0.45, 0.16); P.D.set(0.2, -1, 0.35 + 0.18 * Math.sin(t * 8)); P.F.set(1, 0, 0); P.LH.set(0.22, -0.4, 0.05); P.lean += 0.2; }
+      else if (mv === 'sky') { P.LH.set(0.44, -0.05, 0.22); P.H.set(-0.44, -0.05, 0.22); P.D.set(-0.5, -0.4, 0.6); P.F.set(1, 0, 0); P.lean -= 0.05; }
+      else if (mv === 'knees') { P.LH.set(0.14, -0.55, 0.34); P.H.set(-0.14, -0.55, 0.34); P.D.set(0, -0.6, 0.8); P.F.set(1, 0, 0); P.lean += 0.5; }
+      else { P.LH.set(0.2, -0.2, -0.04); P.H.set(-0.21, -0.22, -0.02); P.D.set(-0.2, -1, 0.15); P.F.set(1, 0, 0); P.lean += 0.12; }   // mains sur les hanches
+    } else if (st.mode === 'idle' && !s.ready && !s.casual && s.speed < 0.25) {
+      // petits gestes entre les points : vérifier son tamis, s'essuyer le front, faire tourner la raquette
+      this._fidT = (this._fidT ?? 3 + Math.random() * 5) - dt;
+      if (this._fidT <= 0 && !this._fid) { this._fid = ['strings', 'wipe', 'spin', 'strings'][Math.floor(Math.random() * 4)]; this._fidD = 2.2; }
+      if (this._fid) {
+        this._fidD -= dt;
+        const t = this._mt;
+        if (this._fid === 'strings') { P.H.set(-0.1, 0.12, 0.36); P.D.set(0.25, 0.95, 0.15); P.F.set(0, 0, 1); P.LH.set(0.04, 0.2, 0.4); }
+        else if (this._fid === 'wipe') { const k = Math.max(0, Math.sin(Math.min(1, (2.2 - this._fidD) / 1.4) * Math.PI)); P.LH.set(0.12 - 0.1 * k, 0.1 + 0.48 * k, 0.15); }
+        else if (this._fid === 'spin') { P.H.set(-0.22, -0.15, 0.3); P.D.set(0, 0.5, 0.86); P.F.set(Math.cos(t * 11), 0, Math.sin(t * 11)); }
+        if (this._fidD <= 0) { this._fid = null; this._fidT = 5 + Math.random() * 6; }
+      }
     }
+    if (!(st.mode === 'idle' && !s.ready) && this._fid) this._fid = null;
+    // glissade : gros coup de frein après un sprint, on se laisse glisser jambes écartées
+    const prevS = this._prevSpeed ?? s.speed;
+    if (!s.casual && prevS > 3.4 && dt > 0 && (prevS - s.speed) / dt > 9 && !this.slideT) this.slideT = 0.42;
+    this._prevSpeed = s.speed;
+    if (this.slideT > 0) { this.slideT = Math.max(0, this.slideT - dt); P.lean -= 0.12 * Math.sin((this.slideT / 0.42) * Math.PI); if (this.slideT === 0) this.slideT = null; }
     if (st.mode === 'armed' || (st.mode === 'swing' && st.t / st.dur < 0.1)) {
       P.H.z = P.H.z * Y.back; P.H.x *= 0.9 + 0.1 * Y.back; P.twist *= Y.twist;
     } else if (st.mode === 'swing') {
@@ -917,6 +950,7 @@ export class Avatar {
     // g : intensité de la marche (s'engage dès 0,3 m/s), run : course
     const g = clamp((s.speed - 0.15) / 1.3, 0, 1);
     if (!s.swing && !s.armed) crouchT = s.ready ? 1.1 * this.sty.crouch - 0.6 * g - 0.2 * run : 0.35;
+    if (this.slideT > 0) crouchT = Math.max(crouchT, 1.55);
     this.crouch += (crouchT - this.crouch) * (1 - Math.exp(-dt * 8));
     const c = this.crouch * (1 - run * 0.4);
     const base = 0.27 * c; // angle de cuisse (et de tibia) par rapport à la verticale
@@ -932,6 +966,7 @@ export class Avatar {
       L.ankle.rotation.x = -base + lift * 0.28 - Math.max(0, sw * fwdK) * 0.22 * g;
       // pas chassés : écartement / rapprochement alternés
       L.hip.rotation.z = L.sx * (0.035 + this.sty.wide + sideA * 0.05 * g) + sideK * sw * (0.13 * g + 0.1 * run);
+      if (this.slideT > 0) L.hip.rotation.z += L.sx * 0.16;
       // pendant le split-step : genoux repliés en l'air, pieds écartés à la réception
       if (this._tuck > 0) { L.hip.rotation.x -= this._tuck * 0.35; L.knee.rotation.x += this._tuck * 0.7; L.ankle.rotation.x -= this._tuck * 0.25; L.hip.rotation.z += L.sx * this._tuck * 0.08; }
       else if (this.split > 0) L.hip.rotation.z += L.sx * 0.1;
@@ -980,7 +1015,9 @@ export class Avatar {
     this.head.rotation.y = this.lookYaw;
     this.head.rotation.x = -this.spine.rotation.x * 0.6;
     // tête basse après un point perdu, relevée après un point gagné
-    this._hd = (this._hd || 0) + (((this.moodT > 0 && this.mood === 'sad') ? 0.38 : (this.moodT > 0 && this.mood === 'joy') ? -0.15 : 0) - (this._hd || 0)) * (1 - Math.exp(-dt * 5));
+    const HD = { sky: -0.35, point: -0.38, knees: 0.15, head: 0.2, tap: 0.45, vamos: 0.1, clap: -0.05 };
+    const hdT = this.moodT > 0 ? (HD[this.moodVar] ?? (this.mood === 'sad' ? 0.38 : -0.15)) : this._fid === 'strings' ? 0.3 : 0;
+    this._hd = (this._hd || 0) + (hdT - (this._hd || 0)) * (1 - Math.exp(-dt * 5));
     this.head.rotation.x += this._hd;
     this.animFace(dt, s);
   }

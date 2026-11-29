@@ -121,7 +121,7 @@ function buildCourtShell(ctx, def, out) {
     walls[key] = {
       group, opacity: 1,
       wire: new THREE.MeshStandardMaterial({ map: ctx.wireMap, color: def.wire ?? 0x9aa0a8, transparent: true, side: THREE.DoubleSide, metalness: 0.55, roughness: 0.45, depthWrite: false }),
-      frame: new THREE.MeshStandardMaterial({ color: def.frame, metalness: 0.65, roughness: 0.4, transparent: true }),
+      frame: new THREE.MeshStandardMaterial({ color: def.frame, metalness: 0.65, roughness: 0.4, transparent: true, normalMap: TX.powderCoatNormal(renderer), normalScale: new THREE.Vector2(0.35, 0.35) }),
       seam: new THREE.MeshStandardMaterial({ color: 0x0d0f12, roughness: 0.5, transparent: true }),
     };
   }
@@ -133,7 +133,24 @@ function buildCourtShell(ctx, def, out) {
   const { map, bump } = TX.makeTurfTextures(renderer, def.turf);
   map.repeat.set(2 * HW / 1.25, 2 * HL / 1.25); bump.repeat.copy(map.repeat);
   out.turfMap = map;
-  const turf = new THREE.Mesh(at(new THREE.PlaneGeometry(2 * HW, 2 * HL), 0, 0.006, 0, -Math.PI / 2), new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 1.2, roughness: 0.92 }));
+  // usure à l'échelle du court (couleurs de sommets) : gazon piétiné plus clair au fond, aux zones de service et
+  // devant le filet, sable accumulé le long des vitres, légères variations de teinte (le motif ne se répète plus)
+  const turfGeo = at(new THREE.PlaneGeometry(2 * HW, 2 * HL, 40, 80), 0, 0.006, 0, -Math.PI / 2);
+  {
+    const P = turfGeo.attributes.position, col = new Float32Array(P.count * 3);
+    const gz = (z, c, w) => Math.exp(-(((Math.abs(z) - c) / w) ** 2));
+    const n2 = (x, z) => Math.sin(x * 1.7 + z * 0.4) * Math.sin(z * 0.9 - x * 0.3) + 0.5 * Math.sin(x * 4.1 + 1.3) * Math.sin(z * 3.3 + 0.7);
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i), z = P.getZ(i);
+      const centre = Math.exp(-((x / 3.2) ** 2));
+      const trod = 0.07 * gz(z, 8.6, 1.1) * centre + 0.05 * gz(z, COURT.serviceLine, 0.9) * Math.exp(-((Math.abs(x) - 2.5) ** 2) / 4) + 0.04 * gz(z, 2.2, 1.3) * centre;
+      const sand = 0.06 * Math.max(Math.exp(-((HW - Math.abs(x)) / 0.35)), Math.exp(-((HL - Math.abs(z)) / 0.35)));
+      const v = 0.965 + trod + 0.025 * n2(x, z);
+      col[i * 3] = v + sand * 1.3; col[i * 3 + 1] = v + sand * 1.05; col[i * 3 + 2] = v + sand * 0.4;
+    }
+    turfGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  }
+  const turf = new THREE.Mesh(turfGeo, new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 1.2, roughness: 0.92, vertexColors: true }));
   turf.receiveShadow = true;
   root.add(turf);
   // usure (seulement sur les terrains très utilisés) : redessinée à chaque partie, à des endroits différents
@@ -165,7 +182,7 @@ function buildCourtShell(ctx, def, out) {
   root.add(apron);
 
   // lignes
-  const lineMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 });
+  const lineMat = new THREE.MeshStandardMaterial({ map: TX.linePaintTexture(renderer), color: 0xf4f6f8, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 });
   root.add(mesh([
     at(new THREE.PlaneGeometry(2 * HW, COURT.lineW), 0, 0.008, COURT.serviceLine, -Math.PI / 2),
     at(new THREE.PlaneGeometry(2 * HW, COURT.lineW), 0, 0.008, -COURT.serviceLine, -Math.PI / 2),

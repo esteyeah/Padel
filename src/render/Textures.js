@@ -30,6 +30,31 @@ function finish(c, renderer, { srgb = true, repeat = true } = {}) {
   return t;
 }
 
+/** Peinture des lignes : blanc usé, grains de sable incrustés, petites zones écaillées. */
+let _linePaint = null;
+export function linePaintTexture(renderer) {
+  if (_linePaint) return _linePaint;
+  const [c, g] = makeCanvas(512, 32);
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 512, 32);
+  for (let i = 0; i < 1600; i++) { const v = 150 + Math.random() * 90 | 0; g.fillStyle = `rgba(${v},${v - 10},${v - 40},${0.15 + Math.random() * 0.35})`; g.fillRect(Math.random() * 512, Math.random() * 32, 1 + Math.random() * 2, 1 + Math.random() * 2); }
+  for (let i = 0; i < 14; i++) { g.fillStyle = `rgba(60,90,140,${0.12 + Math.random() * 0.2})`; g.beginPath(); g.ellipse(Math.random() * 512, Math.random() * 32, 2 + Math.random() * 7, 1 + Math.random() * 3, 0, 0, 7); g.fill(); }
+  _linePaint = finish(c, renderer);
+  _linePaint.repeat.set(12, 1);
+  return _linePaint;
+}
+
+/** Normal map « peinture poudrée » pour les poteaux et cadres métalliques. */
+let _powder = null;
+export function powderCoatNormal(renderer) {
+  if (_powder) return _powder;
+  const S = 128, [c, g] = makeCanvas(S, S), img = g.createImageData(S, S);
+  for (let i = 0; i < S * S; i++) { const nx = (Math.random() - 0.5) * 50, ny = (Math.random() - 0.5) * 50; img.data[i * 4] = 128 + nx; img.data[i * 4 + 1] = 128 + ny; img.data[i * 4 + 2] = 255; img.data[i * 4 + 3] = 255; }
+  g.putImageData(img, 0, 0);
+  _powder = finish(c, renderer, { srgb: false });
+  _powder.repeat.set(4, 4);
+  return _powder;
+}
+
 /** Gazon synthétique bleu avec fibres et grains de sable. Renvoie {map, bump}. */
 const turfCache = new Map();
 /** @param {object} o { base: couleur de fond, hue: teinte des fibres, sat, light } */
