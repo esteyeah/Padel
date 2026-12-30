@@ -3,6 +3,15 @@
 Simulation de padel en 3D jouable dans le navigateur (Three.js + Gamepad API).
 Aucun build ni asset externe : tout (court, joueurs, textures, sons) est généré par le code.
 
+## v0.90 — Personnages refaits, s'asseoir, vie de carrière
+- Personnages : corps et visages refaits à partir d'un modèle humain (MakeHuman, CC0) — vraies mains, expressions, regard, peau (pores, lumière diffusée), cheveux et barbes en mèches, vêtements avec épaisseur, ourlets et plis. Tenues et coiffures conservées. Appuis réels au sol pendant la marche et les déplacements.
+- S'asseoir : bancs, canapés, fauteuils, chaises, tabourets, gradins et terrasses (club-house, Ceyreste, La Ciotat, hangar, Riviera). On discute assis, côte à côte ou autour d'une table ; les habitués s'assoient aussi, et les scènes de buvette se jouent attablées.
+- Carrière : forme, complicité avec le partenaire et popularité ; imprévus à choix (25) ; duo rival qui revient de tournoi en tournoi ; trois objectifs par saison et bilan ; sponsors ; interviews. Nouvel écran « Ma saison ».
+- Dialogues : environ 180 nouvelles discussions et 24 scènes d'avant-match selon la situation, « Continuer à discuter », conversations entendues au passage. Une réplique ne revient pas tant qu'il en reste d'inédites.
+- Fluidité : niveau de détail automatique selon la distance (environ trois fois moins de triangles de loin), mémoire graphique libérée entre les matchs, personnages construits plus vite, gestes qui ne se contredisent plus pendant les scènes.
+- Vitres du court : arrière-plan parfaitement net avec reflets rasants, et la scène n'est plus dessinée deux fois par image.
+- Musculation : vraie corde à sauter, cadrage du tapis. Peaux claires moins brûlées en plein soleil.
+
 ## v0.89 — Photos avec les fans
 - Club-house : des membres demandent parfois une photo. Accepter lance une cinématique (vous vous mettez côte à côte, bras autour de l'épaule, « Souriez ! », flash) et fait monter ta popularité ; refuser la fait baisser. La popularité s'affiche dans l'accueil de la carrière.
 - Casquettes : la visière est collée à la calotte (plus de jour entre les deux).

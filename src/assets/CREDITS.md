@@ -10,3 +10,4 @@
 - Musiques du hangar (`src/assets/music.js`), NoCopyrightSounds (ncs.io) : Aditya Sharma – Bad Idea ; BEKSY. – Stars in the Sky ;
   Cartoon – On & On (feat. Daniel Levi) ; Daniel Levi – Getaway ; Daniel Levi – Honey ; Diviners – Savannah (feat. Philly K) ;
   Narvent & Axstin – Cloud 9 ; OSKI – Stay The Night. Usage personnel ; toute diffusion publique nécessite l'accord de NCS.
+- Corps humain (`src/assets/models/human.js`) : MakeHuman (makehumancommunity.org), maillage, squelette et expressions de base, CC0 (converti et simplifié).

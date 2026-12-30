@@ -167,7 +167,7 @@ export function buildClubhouse(o = {}) {
   const bottleCols = [0x2e7d32, 0x6d4c41, 0xb71c1c, 0xe0c36a, 0x1565c0, 0xf5f5f5];
   for (let i = 0; i < 22; i++) {
     const x = -2.8 + (i % 11) * 0.48, y = i < 11 ? 1.52 : 2.02;
-    const bm = new THREE.MeshPhysicalMaterial({ color: bottleCols[i % 6], roughness: 0.08, transmission: 0.3, transparent: true, opacity: 0.88 });
+    const bm = new THREE.MeshPhysicalMaterial({ color: bottleCols[i % 6], roughness: 0.08, transparent: true, opacity: 0.88 });
     cyl(0.04, 0.045, 0.24, bm, x, y + 0.12, 8.75, 12); cyl(0.014, 0.03, 0.08, bm, x, y + 0.28, 8.75, 8);
   }
   for (let i = 0; i < 3; i++) { cyl(0.03, 0.03, 0.32, chrome, -2.2 + i * 0.35, 1.27, 6.75); box(0.05, 0.14, 0.05, M([0xffd400, 0x1e88e5, 0xe53935][i]), -2.2 + i * 0.35, 1.5, 6.75); }

@@ -58,6 +58,26 @@ function skyMaterial() {
 const LAMPS = [];
 for (const sx of [-1, 1]) for (const sz of [-1, 1]) LAMPS.push({ x: sx * 5.45, z: sz * 4.2, sx, sz });
 
+/**
+ * Verre trempé : l'arrière-plan reste parfaitement net, seuls s'ajoutent les reflets (plus forts en
+ * rasant), les traces et une légère teinte. Contrairement à la « transmission » de three.js, la scène
+ * n'est pas dessinée une seconde fois.
+ */
+function clearGlass() {
+  const m = new THREE.MeshPhysicalMaterial({
+    color: 0x000000, metalness: 0, roughness: 0.05, ior: 1.5, specularIntensity: 1, envMapIntensity: 1.3,
+    side: THREE.FrontSide, roughnessMap: smudgeTex(), transparent: true, premultipliedAlpha: true, depthWrite: false,
+  });
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <premultiplied_alpha_fragment>', `
+      float rim = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 4.0);
+      gl_FragColor.a = clamp(0.045 + rim * 0.5, 0.0, 0.6);
+      gl_FragColor.rgb += vec3(0.004, 0.009, 0.008);`);
+  };
+  m.customProgramCacheKey = () => 'clear-glass';
+  return m;
+}
+
 export function buildArena(scene, renderer, quality = 'high') {
   const arena = { quality, venue: null };
   const root = new THREE.Group();
@@ -88,10 +108,7 @@ export function buildArena(scene, renderer, quality = 'high') {
 
   // ---------------------------------------------------------------- verre (partagé)
   arena.glassMaterials = {
-    high: new THREE.MeshPhysicalMaterial({
-      color: 0xf4fffd, metalness: 0, roughness: 0.035, transmission: 1, thickness: 0.012, ior: 1.5,
-      specularIntensity: 1, envMapIntensity: 1.3, side: THREE.FrontSide, roughnessMap: smudgeTex(),
-    }),
+    high: clearGlass(),
     low: new THREE.MeshPhysicalMaterial({
       color: 0xcfe8ee, metalness: 0.1, roughness: 0.06, transparent: true, opacity: 0.14,
       envMapIntensity: 2.5, side: THREE.FrontSide, depthWrite: false,

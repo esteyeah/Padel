@@ -29,6 +29,7 @@ const body = html.slice(html.indexOf('<body>') + 6, html.indexOf('<script type="
 const fonts = html.match(/<link href="https:\/\/fonts\.googleapis\.com[^>]+>/)[0];
 
 const head = `<title>Padel Arena 3D</title>
+<meta name="claude:search" content="Jeu vidéo de padel en 3D jouable dans le navigateur, au clavier ou à la manette. Carrière avec club-house à visiter, aventure à choix, matchs d'exhibition et parties en ligne. Simulation de sport de raquette avec stades, joueurs réalistes, pétanque et salle de musculation.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 ${fonts}

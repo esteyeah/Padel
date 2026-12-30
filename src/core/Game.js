@@ -1073,7 +1073,7 @@ export class Game {
     const key = this.input.padType === 'keyboard' ? 'K' : 'A';
     const spot = (R.spots || []).find((q) => Math.hypot(p.x - q.x, p.z - q.z) < (q.r || 1.6));
     const chairNear = nearestSeat(R, p);
-    if (near) action = { label: `parler à ${near.label || near.id}`, run: () => this.roamTalk(near) };
+    if (near) action = { label: `parler à ${(near.label || near.id).replace(/^Un(e?) /, 'un$1 ')}`, run: () => this.roamTalk(near) };
     else if (spot) action = { label: spot.label, run: () => spot.run(this) };
     else if (chairNear) action = { label: `s'asseoir (${chairNear.kind})`, run: () => sitDown(R, chairNear) };
     else if (R.petanque && Math.abs(p.x - R.petanque.x) < R.petanque.w / 2 + 1.2 && Math.abs(p.z - R.petanque.z) < R.petanque.l / 2 + 1.2) action = { label: 'jouer à la pétanque', run: () => this.roamLines(R.petanqueLines?.() || []) };

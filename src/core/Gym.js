@@ -38,8 +38,8 @@ export class GymExercise {
       }
     }
     if (kind === 'rope') {
-      this.rope = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.008, 4, 48, Math.PI * 2), new THREE.MeshStandardMaterial({ color: 0xe53935, roughness: 0.6 }));
-      this.rope.scale.set(0.55, 1.3, 1);
+      this.rope = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0xe53935, roughness: 0.6 }));
+      this.rope.frustumCulled = false; this.rope.castShadow = true;
       this.group.add(this.rope);
     }
     this.me.avatar.racket.visible = false;
@@ -129,11 +129,23 @@ export class GymExercise {
       const jumpK = Math.max(0, Math.sin(Math.min(1, Math.max(0, (v - 0.78) / 0.3)) * Math.PI));
       y += jumpK * 0.16;
       pose = 'rope';
-      this.rope.position.set(o.x, (o.y || 0) + 0.95, o.z);
-      this.rope.rotation.set(-(this.cycle || 0) * Math.PI * 2, o.yaw, 0, 'YXZ');
     }
     A.root.position.set(o.x, y, o.z);
     A.animate(dt, { speed, fwd: speed, side: 0, yaw: o.yaw, look: 0, ready: false, armed: null, swing: null, casual: true, pose, bouleK });
+    if (this.rope) this.swingRope(A, o);
+  }
+
+  /** La corde part d'une main, passe sous les pieds au moment du saut et revient à l'autre main. */
+  swingRope(A, o) {
+    A.root.updateMatrixWorld(true);
+    const a = A.rHold.getWorldPosition(new THREE.Vector3()), b = A.lHold.getWorldPosition(new THREE.Vector3());
+    const an = ((this.cycle || 0) % 1 - 0.93) * Math.PI * 2 + Math.PI, up = Math.cos(an), fw = Math.sin(an) * 0.85;
+    const R = ((a.y + b.y) / 2 - (o.y || 0)) * (up > 0 ? 1.12 : 0.985), out = new THREE.Vector3().subVectors(b, a).setY(0).normalize(), pts = [];
+    for (let i = 0; i <= 28; i++) {
+      const t = i / 28, k = Math.sin(t * Math.PI) ** 0.62, p = a.clone().lerp(b, t).addScaledVector(out, -Math.sin(t * Math.PI * 2) * 0.09);
+      p.y += up * R * k; p.x += Math.sin(o.yaw) * fw * R * k; p.z += Math.cos(o.yaw) * fw * R * k; pts.push(p);
+    }
+    this.rope.geometry.dispose(); this.rope.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 56, 0.006, 5);
   }
 
   camera(dt) {
