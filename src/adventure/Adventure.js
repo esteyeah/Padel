@@ -295,7 +295,7 @@ export class AdventureUI {
     }
     for (const it of all) if (props[it.id] === 'beer') {
       const beer = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.17, 12), new THREE.MeshStandardMaterial({ color: 0xd99a1c, roughness: 0.15, transparent: true, opacity: 0.85 }));
-      beer.position.set(0, -0.3, 0.02); it.av.lElbow?.add(beer);
+      it.av.hold(beer);
       it.av.racket.visible = false;
     }
   }

@@ -5,160 +5,125 @@
 //  ondulations). Une coque sombre en dessous évite de voir le cuir chevelu.
 // ============================================================================
 import * as THREE from 'three';
-import { CY } from './Face.js';
+import { CY } from './Human.js';
 
-let _strand = null, _beard = null;
+let _strand = null;
 
-/** Texture de mèche : fins cheveux blancs (teintés par la matière), bouts effilés. */
+/** Texture de mèche : brins très fins, bouts effilés à des hauteurs différentes (4 mèches différentes côte à côte). */
 export function strandTexture() {
   if (_strand) return _strand;
-  const W = 128, H = 256;
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d');
-  g.clearRect(0, 0, W, H);
-  let seed = 3;
-  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  for (let i = 0; i < 260; i++) {
-    const x0 = rnd() * W, len = H * (0.55 + rnd() * 0.45), w = 0.6 + rnd() * 1.3;
-    const drift = (rnd() - 0.5) * 10, shade = 170 + rnd() * 85;
-    const grd = g.createLinearGradient(0, 0, 0, len);
-    grd.addColorStop(0, `rgba(${shade},${shade},${shade},0.95)`);
-    grd.addColorStop(0.75, `rgba(${shade},${shade},${shade},0.85)`);
-    grd.addColorStop(1, `rgba(${shade},${shade},${shade},0)`);
-    g.strokeStyle = grd; g.lineWidth = w;
-    g.beginPath(); g.moveTo(x0, 0); g.bezierCurveTo(x0 + drift * 0.3, len * 0.33, x0 + drift * 0.7, len * 0.66, x0 + drift, len); g.stroke();
+  const W = 256, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  let seed = 3; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let col = 0; col < 4; col++) {
+    g.save(); g.beginPath(); g.rect(col * 64, 0, 64, H); g.clip();
+    for (let i = 0; i < 30; i++) {
+      const u = (rnd() + rnd()) / 2, x0 = col * 64 + 5 + u * 54, len = H * (1 - Math.abs(u - 0.5) * 0.9) * (0.72 + rnd() * 0.3), dr = (0.5 - u) * 16 + (rnd() - 0.5) * 6, w0 = 1.5 + rnd() * 1.5;
+      g.fillStyle = `rgba(255,255,255,${0.75 + rnd() * 0.25})`; const y0 = rnd() * 34; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(x0 - w0 * 1.6 + dr * 0.3, len * 0.55, x0 + dr, len); g.quadraticCurveTo(x0 + w0 * 1.6 + dr * 0.3, len * 0.55, x0, y0); g.fill();
+    }
+    g.restore();
   }
-  // bords de la bande plus clairsemés (pas de bord net)
-  const img = g.getImageData(0, 0, W, H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const e = Math.min(x, W - 1 - x) / (W * 0.18);
-    if (e < 1) img.data[(y * W + x) * 4 + 3] *= e;
-  }
-  g.putImageData(img, 0, 0);
-  _strand = new THREE.CanvasTexture(c);
-  _strand.colorSpace = THREE.SRGBColorSpace;
-  _strand.anisotropy = 4;
-  return _strand;
+  _strand = new THREE.CanvasTexture(c); _strand.anisotropy = 8; return _strand;
 }
 
-/** Texture de barbe : poils courts, drus, légèrement bouclés. */
-export function beardTexture() {
-  if (_beard) return _beard;
-  const W = 128, H = 128;
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d');
-  let seed = 9;
-  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  for (let i = 0; i < 520; i++) {
-    const x = rnd() * W, y = rnd() * H * 0.4, l = H * (0.35 + rnd() * 0.6), s = 150 + rnd() * 105;
-    g.strokeStyle = `rgba(${s},${s},${s},${0.55 + rnd() * 0.45})`; g.lineWidth = 0.8 + rnd() * 1.2;
-    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + (rnd() - 0.5) * 14, y + l * 0.5, x + (rnd() - 0.5) * 10, Math.min(H, y + l)); g.stroke();
-  }
-  _beard = new THREE.CanvasTexture(c);
-  _beard.colorSpace = THREE.SRGBColorSpace;
-  return _beard;
+/**
+ * Matériau de cheveux : reflet le long des brins (Kajiya-Kay, deux lobes : blanc et teinté),
+ * racines sombres, nuance propre à chaque mèche. cards : bandes à alpha ; sinon coque sous les mèches.
+ */
+export function hairMaterial(color, { cards = true } = {}) {
+  const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.75, specularIntensity: 0.12, side: THREE.DoubleSide, vertexColors: cards, alphaMap: cards ? strandTexture() : null, alphaTest: cards ? 0.35 : 0, alphaToCoverage: false, envMapIntensity: 0.35 });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = `attribute vec3 aDir;\nvarying vec3 vDir; varying float vShade;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n vDir = normalize(normalMatrix * aDir); vShade = fract(sin(dot(floor(position * 120.0), vec3(12.98, 78.2, 37.7))) * 43758.5);');
+    sh.fragmentShader = `varying vec3 vDir; varying float vShade;\n${sh.fragmentShader}`
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;\n vec3 hairT = normalize(vDir);')
+      .replace('#include <lights_physical_pars_fragment>', `vec3 hairTg;\n${THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', `
+        float tl = dot( hairTg, directLight.direction ), tv = dot( hairTg, geometryViewDir ), sl = sqrt( max( 0.0, 1.0 - tl * tl ) ), sv = sqrt( max( 0.0, 1.0 - tv * tv ) );
+        float kk = max( 0.0, sl * sv - tl * tv ), front = smoothstep( -0.25, 0.35, dot( geometryNormal, directLight.direction ) );
+        reflectedLight.directSpecular += directLight.color * front * ( pow( kk, 90.0 ) * 0.04 + pow( max( 0.0, kk - 0.02 ), 14.0 ) * 0.22 * material.diffuseColor );
+        reflectedLight.directDiffuse += max( 0.0, sl * front - dotNL ) * 0.35 * directLight.color * BRDF_Lambert( material.diffuseColor );
+        vec3 irradiance = dotNL * directLight.color;`)}`)
+      .replace('#include <lights_fragment_begin>', 'hairTg = normalize(hairT + normal * (vShade - 0.5) * 0.18);\n#include <lights_fragment_begin>');
+  };
+  m.customProgramCacheKey = () => `hair-${cards}`;
+  return m;
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
 
 /**
- * Génère les mèches d'une zone du crâne.
- * @param F     tête (makeFace) : F.at(x,y,z) donne le point de surface dans la direction
+ * Plante des mèches sur une zone du crâne.
+ * @param F     repère de tête : F.at(x,y,z) donne la surface dans une direction canonique
  * @param zone  prédicat sur la direction unitaire d
- * @param o     { count, len:[min,max], width, flow(d, root, n) -> Vector3, lift, curl, segs, stiff, cross, jitter }
- * @returns BufferGeometry (non indexée, position/normal/uv)
+ * @param o     { count, width, segs, len(d), flow(d), lift(d), out(d), gravity, wave, coil, free, back }
+ *              flow absent : pousse droit (boucles) ; coil : rayon des frisures ; free : les pointes peuvent tomber sous le crâne
  */
-export function hairCards(F, zone, o = {}) {
-  const N = o.count ?? 3200;
-  const segs = o.segs ?? 4;
-  const [lmin, lmax] = o.len ?? [0.03, 0.05];
-  const width = o.width ?? 0.016;
-  const pos = [], nor = [], uv = [];
-  let seed = o.seed ?? 17;
-  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  const golden = Math.PI * (3 - Math.sqrt(5));
-  const center = new THREE.Vector3(0, CY, 0);
-  const d = new THREE.Vector3(), t = new THREE.Vector3(), side = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3();
+export function hairCards(F, zone, o) {
+  const N = o.count, segs = o.segs, pos = [], nor = [], uv = [], col = [], dirs = [];
+  let seed = o.seed ?? 17; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const golden = Math.PI * (3 - Math.sqrt(5)), C = new THREE.Vector3(0, CY, 0), v3 = () => new THREE.Vector3();
+  const d = v3(), side = v3(), p = v3(), q = v3(), rr = v3(), n = v3(), n2 = v3(), cd = v3();
   for (let i = 0; i < N; i++) {
     const y = 1 - (i + 0.5) * (2 / N), r = Math.sqrt(1 - y * y), th = i * golden;
-    d.set(Math.cos(th) * r, y, Math.sin(th) * r);
-    // petit désordre pour casser la grille
-    d.x += (rnd() - 0.5) * 0.03; d.y += (rnd() - 0.5) * 0.03; d.z += (rnd() - 0.5) * 0.03; d.normalize();
-    if (!zone(d)) continue;
-    const root = F.at(d.x, d.y, d.z);
-    const n = root.clone().sub(center).normalize();
-    root.addScaledVector(n, o.rootOff ?? 0.004);
-    const L = lmin + (lmax - lmin) * rnd();
-    // direction de pousse : fournie par la coupe, ramenée dans le plan tangent puis légèrement relevée
-    const f = (o.flow ? o.flow(d, root, n, rnd) : new THREE.Vector3(0, -1, 0)).clone();
-    f.addScaledVector(n, -f.dot(n));
-    if (f.lengthSq() < 1e-6) f.copy(UP).addScaledVector(n, -n.y);
-    f.normalize();
-    const crossCard = o.cross && rnd() < o.cross;
-    side.crossVectors(n, f).normalize();
-    if (crossCard) side.lerp(n, 0.7).normalize();          // une partie des mèches est « debout » pour le volume
-    const w = width * (0.75 + rnd() * 0.5);
-    const u0 = Math.floor(rnd() * 4) / 4;
-    // suit la surface : la mèche s'écarte un peu du crâne (lift) puis retombe selon flow + gravité
-    const pts = [];
-    p.copy(root);
-    const dir = f.clone();
-    const lift = (o.lift ?? 0.25) * (0.7 + rnd() * 0.6);
+    d.set(Math.cos(th) * r + (rnd() - 0.5) * 0.05, y + (rnd() - 0.5) * 0.05, Math.sin(th) * r + (rnd() - 0.5) * 0.05).normalize();
+    // implantation irrégulière : la lisière varie d'une mèche à l'autre
+    cd.copy(d); cd.y -= rnd() * 0.045; if (!zone(cd)) continue;
+    const root = F.at(d.x, d.y, d.z); n.subVectors(root, C).normalize();
+    const L = o.len(d) * (0.72 + rnd() * 0.5), out = o.out(d) * (0.55 + rnd() * 0.55), lift = o.lift(d) * (0.7 + rnd() * 0.6), jit = 0.32;
+    const f = o.flow ? o.flow(d) : new THREE.Vector3(rnd() - 0.5, rnd() - 0.55, rnd() - 0.5); f.x += (rnd() - 0.5) * jit; f.y += (rnd() - 0.5) * jit; f.z += (rnd() - 0.5) * jit;
+    f.addScaledVector(n, -f.dot(n)); if (f.lengthSq() < 1e-6) f.copy(UP).addScaledVector(n, -n.y); f.normalize();
+    side.crossVectors(n, f).normalize(); const roll = (rnd() - 0.5) * 1.5, tw = rnd() * 6.283, w = o.width * (0.7 + rnd() * 0.55), u0 = Math.floor(rnd() * 4) / 4;
+    side.applyAxisAngle(f, roll);
+    const pts = [], ns = []; p.copy(root).addScaledVector(n, -0.0008);
     for (let k = 0; k <= segs; k++) {
-      pts.push(p.clone());
-      const s = L / segs;
-      const g = o.gravity ?? 0;
-      q.copy(dir).addScaledVector(n, lift * (1 - k / segs)).addScaledVector(UP, -g * (k / segs)).normalize();
-      if (o.curl) { const a = (k + i) * o.curl; q.addScaledVector(side, Math.sin(a) * 0.5).normalize(); }
-      // retient la mèche près du crâne (elle ne doit pas rentrer dedans)
-      p.addScaledVector(q, s);
-      const rr = p.clone().sub(center), minR = root.distanceTo(center) * (o.minScale ?? 1.0);
-      // la mèche reste plaquée dans une couche d'épaisseur maxOut au-dessus du crâne (sauf cheveux longs qui tombent)
-      const maxR = minR + (o.maxOut ?? 0.01) * (0.6 + 0.4 * (k + 1) / segs);
-      const rl = rr.length();
-      if (rl < minR) p.copy(center).addScaledVector(rr.normalize(), minR);
-      else if (rl > maxR && !(o.free && p.y < CY - 0.02)) p.copy(center).addScaledVector(rr.normalize(), maxR);
+      n2.subVectors(p, C); const len0 = n2.length(); n2.divideScalar(len0);
+      const w2 = p.clone(); if (o.wave) w2.addScaledVector(side, Math.sin(k * 1.5 + tw * 0.35 + d.y * 5) * o.wave * (k / segs)); if (o.coil) { const an = tw + k * 1.75; w2.addScaledVector(side, Math.cos(an) * o.coil).addScaledVector(n2, Math.sin(an) * o.coil * 0.8); }
+      pts.push(w2); ns.push(n2.clone());
+      const t = k / segs; q.copy(f).addScaledVector(n2, lift * (1 - t) ** 1.3 - 0.25 * t).addScaledVector(UP, -(o.gravity || 0) * t).normalize(); p.addScaledVector(q, L / segs);
+      // reste entre le crâne et l'épaisseur de la coupe
+      rr.subVectors(p, C); const l = rr.length(); rr.divideScalar(l); const below = o.free && p.y < CY - 0.05;
+      const surf = F.near(rr), lo = surf + 0.0015 + out * 0.55 * Math.min(1, (k + 1) / 2) * (0.5 + 0.5 * ((i * 7) % 5) / 4), hi = surf + out; if (!below) { if (l < lo) p.copy(C).addScaledVector(rr, lo); else if (l > hi && !o.free) p.copy(C).addScaledVector(rr, hi); else if (l > hi && p.y > CY - 0.02) p.copy(C).addScaledVector(rr, hi); }
+      else { // cou et épaules : les longueurs glissent dessus
+        const R0 = 0.066 + Math.max(0, -0.02 - p.y) * 0.75, h = Math.hypot(p.x, p.z + 0.02); if (h < R0) { p.x *= R0 / h; p.z = (p.z + 0.02) * R0 / h - 0.02; } if (o.back && p.z > -0.005) p.z += (-0.012 - p.z) * 0.35; }
     }
-    const nn = crossCard ? f.clone().cross(side).normalize() : n;
+    const br = 0.72 + rnd() * 0.5, wr = 1 + (rnd() - 0.5) * 0.12;
     for (let k = 0; k < segs; k++) {
-      const a = pts[k], b = pts[k + 1];
-      const wa = w * (1 - 0.35 * (k / segs)), wb = w * (1 - 0.35 * ((k + 1) / segs));
-      const a0 = a.clone().addScaledVector(side, -wa / 2), a1 = a.clone().addScaledVector(side, wa / 2);
-      const b0 = b.clone().addScaledVector(side, -wb / 2), b1 = b.clone().addScaledVector(side, wb / 2);
-      const va = k / segs, vb = (k + 1) / segs;
-      for (const [P, U, V] of [[a0, 0, va], [b0, 0, vb], [b1, 1, vb], [a0, 0, va], [b1, 1, vb], [a1, 1, va]]) {
-        pos.push(P.x, P.y, P.z); nor.push(nn.x, nn.y, nn.z); uv.push(u0 + U * 0.25, 1 - V);
+      const a = pts[k], b = pts[k + 1], wa = w * (1 - 0.3 * (k / segs)) / 2, wb = w * (1 - 0.3 * ((k + 1) / segs)) / 2, tx = b.x - a.x, ty = b.y - a.y, tz = b.z - a.z, tl = Math.hypot(tx, ty, tz) || 1;
+      for (const [P, W, N1, U, V] of [[a, -wa, ns[k], 0, k], [b, -wb, ns[k + 1], 0, k + 1], [b, wb, ns[k + 1], 1, k + 1], [a, -wa, ns[k], 0, k], [b, wb, ns[k + 1], 1, k + 1], [a, wa, ns[k], 1, k]]) {
+        const e = (U - 0.5) * 0.7, v = V / segs, c = br * (0.5 + 0.6 * v);
+        pos.push(P.x + side.x * W, P.y + side.y * W, P.z + side.z * W); nor.push(N1.x + side.x * e, N1.y + side.y * e, N1.z + side.z * e); uv.push(u0 + U * 0.25, 1 - v * 0.97); col.push(c * wr, c, c / wr); dirs.push(tx / tl, ty / tl, tz / tl);
       }
     }
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos.length ? pos : [0, 0, 0, 0, 0, 0, 0, 0, 0], 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor.length ? nor : [0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv.length ? uv : [0, 0, 0, 0, 0, 0], 2));
+  const geo = new THREE.BufferGeometry(), z = new Array(9).fill(0);
+  for (const [k, a, m] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3], ['aDir', dirs, 3]]) geo.setAttribute(k, new THREE.Float32BufferAttribute(a.length ? a : z.slice(0, 3 * m), m));
   return geo;
 }
 
-// ------------------------------------------------------------------ directions de pousse par coupe
+/**
+ * Poils individuels (barbe, moustache, crâne ras) : fins triangles effilés et courbés, plantés dans la zone.
+ *  o : { count, len:[min,max], width, flow(d), curve, seed, lift }
+ */
+export function strands(F, zone, o = {}) {
+  const pos = [], nor = [], c = new THREE.Vector3(0, CY, 0), d = new THREE.Vector3(), n = new THREE.Vector3(), f = new THREE.Vector3(), s = new THREE.Vector3();
+  let seed = o.seed ?? 5; const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const [l0, l1] = o.len; let made = 0;
+  for (let k = 0; made < o.count && k < o.count * 60; k++) {
+    // tirage dans le demi-espace avant-bas (là où poussent les barbes)
+    d.set(R() * 2 - 1, R() * 2 - 1, R() * 2 - 1); const l = d.length(); if (l > 1 || l < 0.1) continue; d.divideScalar(l); if (!zone(d)) continue;
+    made++;
+    const p = F.at(d.x, d.y, d.z); n.subVectors(p, c).normalize(); f.copy(o.flow(d)); f.x += (R() - 0.5) * 0.7; f.y += (R() - 0.5) * 0.3; f.addScaledVector(n, -f.dot(n)).normalize();
+    s.crossVectors(n, f).multiplyScalar(o.width * (0.7 + R() * 0.6));
+    const L = l0 + (l1 - l0) * R(), up = (o.lift ?? 0.35) * L, b = (R() - 0.5) * L * 0.5;
+    const r = p.clone().addScaledVector(n, -0.0004), m = r.clone().addScaledVector(f, L * 0.5).addScaledVector(n, up).addScaledVector(s, b / o.width * 0.5), e = r.clone().addScaledVector(f, L).addScaledVector(n, up * 0.8);
+    const q = [r.clone().add(s), r.clone().sub(s), m.clone().addScaledVector(s, 0.8), m.clone().addScaledVector(s, -0.8), e];
+    for (const i of [0, 1, 2, 2, 1, 3, 2, 3, 4]) { pos.push(q[i].x, q[i].y, q[i].z); nor.push(n.x, n.y, n.z); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos.length ? pos : [0, 0, 0, 0, 0, 0, 0, 0, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor.length ? nor : [0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); return g;
+}
+
+// ------------------------------------------------------------------ sens de pousse des barbes
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const FLOWS = {
-  // courte : vers l'arrière sur le dessus, vers le bas sur les côtés, petite frange balayée sur le côté
-  short: (d) => (d.z > 0.45 && d.y > 0.4 ? V(0.8, -0.2, 0.6) : d.y > 0.5 ? V(0.15, -0.2, -1) : V(0, -1, -0.2)),
-  // dégradé : dessus coiffé vers l'arrière et légèrement relevé
-  fade: (d) => (d.z > 0.3 ? V(0.1, 0.4, -1) : V(0, -0.3, -1)),
-  // banane : l'avant monte et part en arrière
-  quiff: (d) => (d.z > 0.35 ? V(0, 1.2, -0.3) : V(0, -0.2, -1)),
-  // mi-long / surfeur : tombe, s'écarte du visage
-  surfer: (d) => V(d.x * 0.8, -1, d.z > 0.4 ? -0.4 : 0),
-  long: (d) => V(d.x * 0.4, -1, d.z > 0.4 ? -0.6 : -0.1),
-  // deux mèches : partent de la raie centrale vers les côtés puis tombent
-  curtain: (d) => (d.z > 0.35 ? V(Math.sign(d.x || 1) * 1, -0.8, 0.3) : V(Math.sign(d.x || 1) * 0.4, -0.6, -0.6)),
-  // crête : vers le haut
-  mohawk: () => V(0, 1, -0.25),
-  // queue de cheval / chignon : tiré vers l'arrière du crâne
-  tied: (d) => V(-d.x * 0.6, 0.15 - d.y * 0.3, -1),
-  // bouclé : directions désordonnées
-  curly: (d, r, n, rnd) => V(rnd() - 0.5, rnd() - 0.6, rnd() - 0.5),
-  // barbe : vers le bas, un peu vers l'avant sur le menton
   beard: (d) => V(d.x * 0.2, -1, d.y < -0.6 ? 0.35 : 0),
   moustache: (d) => V(Math.sign(d.x || 1) * 0.6, -1, 0.2),
 };

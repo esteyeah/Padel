@@ -974,8 +974,8 @@ export class Game {
         const a = R.acts?.[ac.id] || {};
         ac.act = a.act || 'idle'; ac.home = { x: ac.pos.x, z: ac.pos.z }; ac.wp = a.wander; ac.wt = Math.random() * 4; ac.faceTo = a.faceTo;
         if (ac.act === 'swing') ac.avatar.racket.visible = true;
-        if (ac.act === 'drink') { const beer = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.17, 12), new THREE.MeshStandardMaterial({ color: 0xd99a1c, roughness: 0.15, transparent: true, opacity: 0.85 })); beer.position.set(0, -0.3, 0.02); ac.avatar.lElbow?.add(beer); }
-        if (ac.act === 'phone') { const ph = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.01), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.3 })); ph.position.set(0, -0.28, 0.03); ac.avatar.lElbow?.add(ph); }
+        if (ac.act === 'drink') { const beer = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.17, 12), new THREE.MeshStandardMaterial({ color: 0xd99a1c, roughness: 0.15, transparent: true, opacity: 0.85 })); ac.avatar.hold(beer); }
+        if (ac.act === 'phone') { const ph = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.01), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.3 })); ac.avatar.hold(ph); }
       }
       if (R.build) { R.props = R.build(this.scene); }
       R.col = this.roamColliders();
@@ -1345,7 +1345,7 @@ export class Game {
     // (un demi-tour en Y devient (π, 0, π)) et retournait les joueurs dos au filet
     for (const p of this.players) {
       const av = p.avatar;
-      for (const o of [av.root, av.body, av.pelvis, av.spine, av.chest, av.head, av.lShoulder, av.lElbow, av.rShoulder, av.rElbow, av.racket, ...av.legs.flatMap((L) => [L.hip, L.knee, L.ankle])]) o.rotation.set(0, 0, 0);
+      for (const o of [av.root, av.body, av.pelvis, av.spine, av.chest, av.head, av.lShoulder, av.lElbow, av.rShoulder, av.rElbow, av.racket, av.neck, av.lTwist, av.lHand, av.rTwist, av.rHand, ...av.legs.flatMap((L) => [L.hip, L.knee, L.ankle])]) o.rotation.set(0, 0, 0);
       av.root.rotation.y = av.yaw;
     }
     if (sv) { this.ball.state.p.copy(sv.ball); this.ball.mesh.visible = sv.vis; }
@@ -1445,7 +1445,7 @@ export class Game {
     const s = c.spec.size;
     // le trophée est tenu dans les deux mains (milieu des deux poignets)
     const av = h.avatar; av.root.updateMatrixWorld(true);
-    const rh = av.rElbow.localToWorld(new THREE.Vector3(-0.28, 0, 0)), lh = av.lElbow.localToWorld(new THREE.Vector3(0, -0.28, 0));
+    const rh = av.rHold.getWorldPosition(new THREE.Vector3()), lh = av.lHold.getWorldPosition(new THREE.Vector3());
     const mid = rh.add(lh).multiplyScalar(0.5);
     c.mesh.position.set(mid.x, mid.y - 0.12 * s, mid.z);
     c.mesh.rotation.y = yaw + Math.sin(c.t * 1.5) * 0.3;

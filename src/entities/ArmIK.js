@@ -9,9 +9,10 @@
 //  Le bras droit (raquette) est du côté -x.
 // ============================================================================
 import * as THREE from 'three';
+import { L_UP, L_FORE } from './Human.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const L1 = 0.29, L2 = 0.285;
+const L1 = L_UP, L2 = L_FORE;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _qi = new THREE.Quaternion();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3();
 
@@ -49,15 +50,56 @@ export function solveArm(shoulder, elbow, S, H, pole, right) {
   return E;
 }
 
-/** Oriente la raquette : tête vers D, tamis de normale F (repère poitrine). */
-export function aimRacket(racket, shoulder, elbow, D, F) {
-  const X = D.clone().normalize().negate();
-  const Zv = F.clone().addScaledVector(X, -F.dot(X)).normalize();
-  const Y = new THREE.Vector3().crossVectors(Zv, X);
-  _m.makeBasis(X, Y, Zv);
-  _q.setFromRotationMatrix(_m);
-  const parent = shoulder.quaternion.clone().multiply(elbow.quaternion);
-  racket.quaternion.copy(parent.invert().multiply(_q));
+const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _v = new THREE.Vector3();
+const Q = () => new THREE.Quaternion();
+const _qr = Q(), _par = Q(), _rel = Q(), _rel2 = Q(), _tw = Q(), _sw = Q(), _inv = Q(), _qh = Q(), _id = Q();
+const FLIP = new THREE.Quaternion(1, 0, 0, 0);          // demi-tour autour du manche : la raquette a deux faces identiques
+
+/** Sépare une rotation en torsion autour de l'axe `ax` (0 = x, 1 = y) et balancement, et la borne à ce qu'un poignet permet. */
+function limitWrist(rel, ax, maxSwing, maxTwist) {
+  if (rel.w < 0) rel.set(-rel.x, -rel.y, -rel.z, -rel.w);
+  const c = ax === 0 ? rel.x : rel.y, l = Math.hypot(c, rel.w) || 1;
+  let a = 2 * Math.atan2(c / l, rel.w / l); if (a > Math.PI) a -= Math.PI * 2;
+  _tw.set(ax === 0 ? c / l : 0, ax === 1 ? c / l : 0, 0, rel.w / l);
+  _sw.copy(rel).multiply(_inv.copy(_tw).invert());
+  const sa = 2 * Math.acos(Math.min(1, Math.abs(_sw.w)));
+  if (sa > maxSwing) { const k = maxSwing / sa; if (_sw.w < 0) _sw.set(-_sw.x, -_sw.y, -_sw.z, -_sw.w); _sw.slerp(_id.identity(), 1 - k); }
+  a = Math.max(-maxTwist, Math.min(maxTwist, a));
+  _tw.set(ax === 0 ? Math.sin(a / 2) : 0, ax === 1 ? Math.sin(a / 2) : 0, 0, Math.cos(a / 2));
+  rel.copy(_sw).multiply(_tw);
+  return a;
+}
+
+/**
+ * Bras de frappe complet : la main serre le manche, la raquette est orientée exactement (tête vers D,
+ * normale du tamis F), l'épaule, le coude, l'avant-bras (torsion) et le poignet s'y adaptent.
+ */
+export function poseRacketArm(av, H, D, F, pole, k) {
+  const { rShoulder: sh, rElbow: el, rTwist: tw, rHand: hd, racket, grip } = av, S = sh.position;
+  if (!racket.visible) { poseFreeArm(sh, el, tw, hd, S, H, pole, true); av._gripFlip = 0; return; }
+  _x.copy(D).normalize().negate(); _z.copy(F).addScaledVector(_x, -F.dot(_x)); if (_z.lengthSq() < 1e-6) _z.set(0, 0, 1).addScaledVector(_x, -_x.z); _z.normalize(); _y.crossVectors(_z, _x);
+  _qr.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
+  const gi = _inv.copy(grip.quat).invert().clone();
+  const wrist = (qh) => _v.copy(grip.pos).applyQuaternion(qh).negate().add(H);
+  const tryFlip = (f, out) => { _qh.copy(_qr); if (f) _qh.multiply(FLIP); _qh.multiply(gi); solveArm(sh, el, S, wrist(_qh).clone(), pole, true); _par.copy(sh.quaternion).multiply(el.quaternion); out.copy(_par.invert()).multiply(_qh); return 2 * Math.acos(Math.min(1, Math.abs(out.w))); };
+  const cur = av._gripFlip || 0, a0 = tryFlip(cur, _rel), a1 = tryFlip(1 - cur, _rel2);
+  if (a1 < a0 - 0.35) { av._gripFlip = 1 - cur; _rel.copy(_rel2); }
+  limitWrist(_rel, 0, 0.95, 1.75);
+  const cs = av._wristQ || (av._wristQ = _rel.clone()); if (cs.dot(_rel) < 0) _rel.set(-_rel.x, -_rel.y, -_rel.z, -_rel.w); cs.slerp(_rel, k);
+  // deuxième passe : la prise (pas le poignet) doit tomber sur H
+  for (let i = 0; i < 2; i++) { _par.copy(sh.quaternion).multiply(el.quaternion); _qh.copy(_par).multiply(cs); solveArm(sh, el, S, wrist(_qh).clone(), pole, true); }
+  _rel.copy(cs); const t = limitWrist(_rel, 0, 0.95, 1.75);
+  hd.quaternion.copy(cs); tw.quaternion.set(Math.sin(t / 4), 0, 0, Math.cos(t / 4));
+  _par.copy(sh.quaternion).multiply(el.quaternion).multiply(cs);
+  racket.quaternion.copy(_par.invert()).multiply(_qr);
+}
+
+/** Bras libre : la main (et non le poignet) va vers H, poignet souple. */
+export function poseFreeArm(sh, el, tw, hd, S, H, pole, right, bend = 0, roll = 0) {
+  _v.subVectors(H, S); const l = _v.length(); _v.multiplyScalar(Math.max(0.1, l - 0.075) / (l || 1)).add(S);
+  solveArm(sh, el, S, _v.clone(), pole, right);
+  if (right) { hd.quaternion.set(Math.sin(roll / 2), Math.sin(bend / 2), 0, 1).normalize(); tw.quaternion.set(Math.sin(roll / 4), 0, 0, Math.cos(roll / 4)); }
+  else { hd.quaternion.set(Math.sin(bend / 2), Math.sin(roll / 2), 0, 1).normalize(); tw.quaternion.set(0, Math.sin(roll / 4), 0, Math.cos(roll / 4)); }
 }
 
 // ------------------------------------------------------------------ gestes

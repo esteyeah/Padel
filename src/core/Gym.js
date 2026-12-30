@@ -30,11 +30,11 @@ export class GymExercise {
     if (kind === 'press') {
       // deux haltères dans les mains
       this.bells = [];
-      for (const el of [this.me.avatar.lElbow, this.me.avatar.rElbow]) {
+      for (const right of [false, true]) {
         const d = new THREE.Group();
         const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.22, 8), new THREE.MeshStandardMaterial({ color: 0xb0b8c0, metalness: 0.9, roughness: 0.25 })); bar.rotation.z = Math.PI / 2; d.add(bar);
         for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 14), black); p.rotation.z = Math.PI / 2; p.position.x = sx * 0.09; d.add(p); }
-        d.position.set(0, -0.3, 0.03); el?.add(d); this.bells.push({ el, d });
+        d.rotation.z = Math.PI / 2; this.me.avatar.hold(d, right); this.bells.push(d);
       }
     }
     if (kind === 'rope') {
@@ -143,7 +143,7 @@ export class GymExercise {
 
   dispose() {
     this.g.scene.remove(this.group);
-    for (const b of this.bells || []) b.el?.remove(b.d);
+    for (const b of this.bells || []) b.removeFromParent();
     this.g.hud.setPower(null);
   }
 }

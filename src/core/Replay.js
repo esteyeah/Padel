@@ -9,7 +9,7 @@ const KEEP = 6;          // secondes gardées en mémoire
 
 function bonesOf(av) {
   if (av._replayBones) return av._replayBones;
-  const b = [av.root, av.body, av.pelvis, av.spine, av.chest, av.head, av.lShoulder, av.lElbow, av.rShoulder, av.rElbow, av.racket];
+  const b = [av.root, av.body, av.pelvis, av.spine, av.chest, av.head, av.lShoulder, av.lElbow, av.rShoulder, av.rElbow, av.racket, av.neck, av.lTwist, av.lHand, av.rTwist, av.rHand];
   for (const L of av.legs) b.push(L.hip, L.knee, L.ankle);
   av._replayBones = b;
   return b;
