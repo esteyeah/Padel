@@ -137,6 +137,11 @@ function passthrough(q) {
 }
 const _topo = new Map();
 const topo = (part, lod) => { const k = `${part}|${lod}`; if (!_topo.has(k)) { const q = data().quads[part]; _topo.set(k, lod ? catmull(q) : passthrough(q)); } return _topo.get(k); };
+/**
+ * Deux niveaux de détail dans le même maillage : une subdivision garde les sommets d'origine en tête,
+ * il suffit donc d'un second jeu de triangles (la cage) pour dessiner le personnage de loin.
+ */
+function twoLevels(geo, near, far) { geo.setIndex([...near, ...far]); geo.userData.near = near.length; geo.userData.far = far.length; geo.setDrawRange(0, near.length); }
 const triIndex = (q) => { const o = []; for (let i = 0; i < q.length; i += 4) { o.push(q[i], q[i + 1], q[i + 2]); if (q[i + 2] !== q[i + 3] && q[i] !== q[i + 3]) o.push(q[i], q[i + 2], q[i + 3]); } return o; };
 
 /** Poids de peau denses (19 os) -> 4 influences. */
@@ -156,6 +161,8 @@ function packSkin(w, nb) {
   }
   return { si, sw };
 }
+const _wCache = new WeakMap();
+const weightsOf = (T) => { let w = _wCache.get(T); if (!w) { const d = denseWeights(); w = T.apply(d.w, d.nb, true); _wCache.set(T, w); } return w; };
 const _skinCache = new Map();
 const skinOf = (part, lod) => { const k = `${part}|${lod}`; if (!_skinCache.has(k)) { const { nb, w } = denseWeights(); _skinCache.set(k, packSkin(topo(part, lod).apply(w, nb, true), nb)); } return _skinCache.get(k); };
 
@@ -169,9 +176,13 @@ function geometryOf(pos, index, skin) {
   return g;
 }
 /** Deltas d'une expression ou d'une pose de main, subdivisés comme la pièce. */
+const _morphs = new WeakMap();   // par pièce : les déformations ne dépendent que de la taille du personnage
 function morphAttr(T, m, s) {
-  const D = data(), d = new Float32Array(D.total * 3); addMorph(d, m, s);
-  return new THREE.BufferAttribute(T.apply(d, 3), 3);
+  let C = _morphs.get(T); if (!C) _morphs.set(T, (C = new Map()));
+  let u = C.get(m);
+  if (!u) { const D = data(), d = new Float32Array(D.total * 3); addMorph(d, m, 1); u = T.apply(d, 3); C.set(m, u); }
+  const o = new Float32Array(u.length); for (let i = 0; i < o.length; i++) o[i] = u[i] * s;
+  return new THREE.BufferAttribute(o, 3);
 }
 
 // ------------------------------------------------------------------ peau : texture de pores, matériau
@@ -212,6 +223,8 @@ export function skinMaterial({ hair = 0x2e1c10, head = false, map = null } = {})
         vec4 pore = texture2D(uPore, bp.zy) * bw.x + texture2D(uPore, bp.xz) * bw.y + texture2D(uPore, bp.xy) * bw.z;
         vec4 fine = texture2D(uPore, bp.zy * 2.3 + 0.37) * bw.x + texture2D(uPore, bp.xz * 2.3 + 0.37) * bw.y + texture2D(uPore, bp.xy * 2.3 + 0.37) * bw.z;
         diffuseColor.rgb *= 1.0 + (pore.b - 0.5) * vec3(0.16, 0.24, 0.26);
+        // peaux très claires : gardent leur couleur en plein soleil au lieu de blanchir
+        { float lm = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.88, 0.76, 0.71), smoothstep(0.38, 0.72, lm)); }
         // poils ras (barbe de quelques jours, crâne rasé) : fond bleuté + points sombres
         float stub = vSkin.x;
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, uHair, 0.55), stub * 0.62);
@@ -235,9 +248,10 @@ export function skinMaterial({ hair = 0x2e1c10, head = false, map = null } = {})
 
 // ------------------------------------------------------------------ analyse de surface : creux et bosses
 /** Concavité par sommet (positif = creux) à deux échelles, sur la pièce subdivisée. */
+const _nbr = new WeakMap();
 function cavity(pos, nrm, quads, n) {
-  const nb = Array.from({ length: n }, () => []);
-  for (let i = 0; i < quads.length; i += 4) for (let k = 0; k < 4; k++) { const a = quads[i + k], b = quads[i + ((k + 1) % 4)]; if (a !== b) { nb[a].push(b); nb[b].push(a); } }
+  let nb = _nbr.get(quads);
+  if (!nb) { nb = Array.from({ length: n }, () => []); for (let i = 0; i < quads.length; i += 4) for (let k = 0; k < 4; k++) { const a = quads[i + k], b = quads[i + ((k + 1) % 4)]; if (a !== b) { nb[a].push(b); nb[b].push(a); } } _nbr.set(quads, nb); }
   let cur = Float32Array.from(pos); const res = [];
   for (let it = 1; it <= 14; it++) {
     const o = new Float32Array(cur.length);
@@ -256,6 +270,12 @@ export const CY = 0.112, HEAD_K = 1.07;
  * toujours aux mêmes coordonnées, quelle que soit la morphologie. Ainsi toutes les coupes
  * et barbes du jeu s'adaptent à chaque visage.
  */
+let _dirs = null;
+const dirTable = (NU, NV) => {
+  if (_dirs) return _dirs; _dirs = new Float64Array((NU + 1) * (NV + 1) * 3);
+  for (let iv = 0, k = 0; iv <= NV; iv++) for (let iu = 0; iu <= NU; iu++) { const u = (iu / NU) * Math.PI * 2 - Math.PI, v = (iv / NV) * Math.PI; _dirs[k++] = Math.sin(u) * Math.sin(v); _dirs[k++] = Math.cos(v); _dirs[k++] = Math.cos(u) * Math.sin(v); }
+  return _dirs;
+};
 export function headFrame(S) {
   const D = data(), { P, J } = S, eyeY = (J.eyeL.y + J.eyeR.y) / 2;
   const hq = D.quads.head, near = [];
@@ -279,7 +299,7 @@ export function headFrame(S) {
   const NU = 128, NV = 96, rad = new Float32Array((NU + 1) * (NV + 1)), L = new Float32Array(D.n * 3);
   for (const i of near) { const p = toLocal(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); L[i * 3] = p.x; L[i * 3 + 1] = p.y - CY; L[i * 3 + 2] = p.z; }
   const a = new V3(), b = new V3(), c = new V3(), ab = new V3(), ac = new V3(), pv = new V3(), dir = new V3(), qv = new V3(), tv = new V3();
-  const dirOf = (iu, iv, o) => { const u = (iu / NU) * Math.PI * 2, v = (iv / NV) * Math.PI; return o.set(Math.sin(u - Math.PI) * Math.sin(v), Math.cos(v), Math.cos(u - Math.PI) * Math.sin(v)); };   // u = 0,5 : visage ; couture derrière
+  const DT = dirTable(NU, NV), dirOf = (iu, iv, o) => { const k = (iv * (NU + 1) + iu) * 3; return o.set(DT[k], DT[k + 1], DT[k + 2]); };   // u = 0,5 : visage ; couture derrière
   const { nb, w: dw } = denseWeights(), headW = {}; for (const i of near) headW[i] = dw[i * nb + D.B.head];      // sans le cou ni les épaules
   const cast = (ia, ib, ic) => {
     a.fromArray(L, ia * 3); b.fromArray(L, ib * 3); c.fromArray(L, ic * 3);
@@ -466,7 +486,7 @@ export function clothMaterial(color, { map = null, metal = false, folds = 1, rou
  *  keep(v) : champ < 0 = gardé ; off(v) : décollement (m) ; uv(v) : [u, v]
  */
 function garment(S, part, lod, { keep, off, uv, split = null, smoothIt = 4, hem = 0.012 }) {
-  const T = topo(part, lod), { nb } = denseWeights(), src = T.apply(S.P, 3), n = T.nv, W = T.apply(denseWeights().w, nb, true);
+  const T = topo(part, lod), { nb } = denseWeights(), src = T.apply(S.P, 3), n = T.nv, W = weightsOf(T);
   let index = triIndex(T.quads);
   const info = (i) => ({ i, p: new V3(src[i * 3], src[i * 3 + 1], src[i * 3 + 2]), w: (b) => W[i * nb + data().B[b]] });
   const f = new Float32Array(n), F2 = new Float32Array(n), pos = Float32Array.from(src);
@@ -574,6 +594,7 @@ export function buildBody(av, S, F, a, mats, Z) {
   // ---- tête : peau peinte, expressions
   {
     const T = topo('head', lod), pos = T.apply(S.P, 3), geo = geometryOf(pos, triIndex(T.quads), skinOf('head', lod));
+    if (lod) twoLevels(geo, triIndex(T.quads), triIndex(topo('head', 0).quads));
     const { col, sk } = paintHead(S, F, a, T, pos, geo.attributes.normal.array, Z);
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('aSkin', new THREE.BufferAttribute(sk, 2));
     const names = lod ? ['blink', 'squint', 'open', 'smile', 'frown', 'teeth', 'oo', 'browUp', 'browDown', 'browIn'] : ['blink', 'open', 'smile'];
@@ -585,10 +606,10 @@ export function buildBody(av, S, F, a, mats, Z) {
   // ---- bras et mains, jambes (la partie cachée par les vêtements n'est pas construite)
   {
     const limb = (part, name, cull, morphs = null) => {
-      const T = topo(part, lod), pos = T.apply(S.P, 3), W = T.apply(denseWeights().w, B.length, true), q = [];
-      for (let i = 0; i < T.quads.length; i += 4) { const f = [0, 1, 2, 3].map((k) => T.quads[i + k]); if (!f.every((v) => cull(new V3(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]), (b) => W[v * B.length + D.B[b]]))) q.push(...f); }
+      const T = topo(part, lod), pos = T.apply(S.P, 3), W = weightsOf(T);
+      const visible = (Q) => { const q = []; for (let i = 0; i < Q.length; i += 4) { const f = [Q[i], Q[i + 1], Q[i + 2], Q[i + 3]]; if (!f.every((v) => cull(new V3(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]), (b) => W[v * B.length + D.B[b]]))) q.push(...f); } return triIndex(q); };
       const geo = geometryOf(pos, triIndex(T.quads), skinOf(part, lod)), { col, sk } = paintLimbs(a, pos, geo.attributes.normal.array, T);
-      geo.setIndex(triIndex(q)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('aSkin', new THREE.BufferAttribute(sk, 2));
+      if (lod) twoLevels(geo, visible(T.quads), visible(topo(part, 0).quads)); else geo.setIndex(visible(T.quads)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('aSkin', new THREE.BufferAttribute(sk, 2));
       if (mats.limb.map) { const uv = new Float32Array(T.nv * 2); for (let i = 0; i < T.nv; i++) { const p = new V3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]), K = p.x > 0 ? 'l' : 'r', l = p.clone().applyMatrix4(inv[K + 'Fore']); uv[i * 2] = Math.atan2(l.z, K === 'l' ? l.x : l.y) / 6.2832 + 0.5; uv[i * 2 + 1] = 0.5 - (K === 'l' ? -l.y : -l.x) * 1.6; } geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); }
       if (morphs) { geo.morphAttributes.position = Object.entries(morphs).map(([k, [m, rest]]) => { const at = morphAttr(T, m, S.s), r = morphAttr(T, rest, S.s); for (let i = 0; i < at.array.length; i++) at.array[i] -= r.array[i]; at.name = k; return at; }); geo.morphTargetsRelative = true; }
       return addMesh(name, geo, mats.limb);

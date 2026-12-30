@@ -81,7 +81,7 @@ export class Player {
     this.scene = scene;
   }
 
-  dispose() { this.scene.remove(this.avatar.root); }
+  dispose() { this.scene.remove(this.avatar.root); this.avatar.dispose(); }
 
   maxSpeed() {
     return (PLAYER.baseSpeed + this.stats.speed * PLAYER.speedPerStat) * this.speedMul * (0.62 + 0.38 * this.energy);

@@ -57,12 +57,25 @@ class Parts {
         const common = Object.keys(geos[0].attributes).filter((k) => geos.every((g) => g.attributes[k]));
         const list = geos.map((g) => { if (mixed && g.index) g = g.toNonIndexed(); for (const k of Object.keys(g.attributes)) if (!common.includes(k)) g.deleteAttribute(k); return g; });
         const merged = list.length === 1 ? list[0] : mergeGeometries(list);
+        if (mat.userData.chunk && !merged.index) shuffleChunks(merged, mat.userData.chunk);
         const mesh = new THREE.Mesh(merged, mat);
-        mesh.castShadow = true;
+        if (mat.userData.chunk) mesh.userData.thin = mat.userData.keep;
+        mesh.castShadow = !mat.userData.noShadow;
         mesh.receiveShadow = true;
         bone.add(mesh);
       }
     }
+  }
+}
+
+/** Mélange les mèches (blocs de n sommets) : de loin, on n'en dessine que le début, sans trou visible. */
+function shuffleChunks(g, n) {
+  const N = Math.floor(g.attributes.position.count / n); if (N < 8) return;
+  let st = Math.floor(N * 0.618); const gcd = (x, y) => (y ? gcd(y, x % y) : x); while (gcd(st, N) !== 1) st++;
+  for (const k of Object.keys(g.attributes)) {
+    const at = g.attributes[k], w = n * at.itemSize, src = at.array, o = src.slice();
+    for (let i = 0; i < N; i++) { const j = ((i * st) % N) * w; o.set(src.subarray(j, j + w), i * w); }
+    g.setAttribute(k, new THREE.BufferAttribute(o, at.itemSize, at.normalized));
   }
 }
 
@@ -157,7 +170,7 @@ export class Avatar {
       collar: clothMaterial(new THREE.Color(a.shirt).lerp(new THREE.Color(a.accent), 0.0).multiplyScalar(0.82), { folds: 0.2, rough: 0.95 }),
       sock: clothMaterial(a.sock ?? 0xf2f2f2, { folds: 0.35, rough: 0.95 }),
       skin: skinLimb, faceSkin: skinHead,
-hairCard: hairMaterial(new THREE.Color(a.hair).multiplyScalar(1.1)),
+hairCard: Object.assign(hairMaterial(new THREE.Color(a.hair).multiplyScalar(1.1)), { userData: { chunk: 6, keep: 0.45 } }),
       hair: new THREE.MeshStandardMaterial({ color: new THREE.Color(a.hair).multiplyScalar(0.62), normalMap: hairNormal(), normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.8, envMapIntensity: 0.3 }),
       white: M(0xd9d0c6, 0.3),
       fade: new THREE.MeshStandardMaterial({ color: new THREE.Color(a.hair).lerp(new THREE.Color(a.skin), a.hairStyle === 'shaved' ? 0.72 : 0.45), roughness: 0.9 }),
@@ -274,6 +287,7 @@ hairCard: hairMaterial(new THREE.Color(a.hair).multiplyScalar(1.1)),
 
     P.finalize();
     this.skinned = buildBody(this, S, F, a, { head: mat.faceSkin, limb: mat.skin, shirt: mat.shirt, shorts: mat.shorts, sock: mat.sock, eye: mat.eye, teeth: mat.teeth, tongue: mat.tongue, lash: mat.lash, collar: mat.collar }, ZONES);
+    this.setupDetail();
     // manche de raquette dans la paume ; objets tenus de la main gauche (verre, téléphone…)
     this.racket.position.copy(this.grip.pos); this.racket.quaternion.copy(this.grip.quat);
     const up = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);     // +Y de l'objet : côté pouce
@@ -319,7 +333,7 @@ hairCard: hairMaterial(new THREE.Color(a.hair).multiplyScalar(1.1)),
     growHair(F, a, covered, { card: (g) => P.add(h, g, mat.hairCard), solid: (g) => P.add(h, g, mat.hair), tie: (g) => P.add(h, g, mat.dark) });
     // barbe : ombre peinte dans la peau (Human.js) + poils individuels
     {
-      const B = a.beard, lod = a.lod === 'low' ? 0.3 : 1, bm = new THREE.MeshStandardMaterial({ color: new THREE.Color(a.hair).multiplyScalar(0.8), roughness: 0.75, side: THREE.DoubleSide });
+      const B = a.beard, lod = a.lod === 'low' ? 0.3 : 1, bm = new THREE.MeshStandardMaterial({ color: new THREE.Color(a.hair).multiplyScalar(0.8), roughness: 0.75, side: THREE.DoubleSide }); bm.userData = { chunk: 9, keep: 0.4, noShadow: true };
       const hair = (zone, count, len, o = {}) => P.add(h, strands(F, zone, { count: Math.round(count * lod * 1.8), len, width: a.lod === 'low' ? 0.0007 : 0.00032, flow: FLOWS.beard, seed: 31 + (count % 97), ...o }), bm);
       if (B === 'short') hair(Z.beard, 3800, [0.004, 0.007], { lift: 0.45 });
       if (B === 'beard') hair(Z.beard, 5200, [0.007, 0.013], { lift: 0.4 });
@@ -474,6 +488,29 @@ hairCard: hairMaterial(new THREE.Color(a.hair).multiplyScalar(1.1)),
   /** Le visage rougit (colère) pendant `dur` secondes. */
   flush(dur = 2.5) { this._flushT = dur; this._flushDur = dur; }
 
+  /** Libère la mémoire graphique du personnage (maillages et squelette ; matériaux et textures sont partagés ou légers). */
+  dispose() {
+    this.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.skeleton) o.skeleton.dispose(); } });
+  }
+
+  /**
+   * Niveau de détail automatique, selon la taille à l'écran : au-delà d'une dizaine de mètres, silhouette
+   * allégée, moins de mèches, ni cils ni dents. Aucun maillage n'est reconstruit.
+   */
+  setupDetail() {
+    const M = this.skinned, thin = [], small = [M.lashes, M.teeth, M.tongue].filter(Boolean), two = [M.head, M.arms, M.legs].filter((m) => m?.geometry.userData.near);
+    this.head.traverse((o) => { if (o.userData.thin) thin.push(o); });
+    if (!two.length && !thin.length) return;
+    const p = new THREE.Vector3(); let far = false;
+    M.head.onBeforeRender = (r, sc, cam) => {
+      if (!cam.isPerspectiveCamera) return;
+      const e = cam.matrixWorld.elements, d = p.setFromMatrixPosition(this.head.matrixWorld).distanceTo({ x: e[12], y: e[13], z: e[14] }) * 1.5 / cam.projectionMatrix.elements[5];
+      const f = far ? d > 8 : d > 9.5; if (f === far) return; far = f;
+      for (const m of two) { const u = m.geometry.userData; m.geometry.setDrawRange(f ? u.near : 0, f ? u.far : u.near); }
+      for (const m of thin) m.geometry.setDrawRange(0, f ? Math.floor(m.geometry.attributes.position.count * m.userData.thin / 18) * 18 : Infinity);
+      for (const m of small) m.visible = !f;
+    };
+  }
   animate(dt, s) {
     // visage rouge de colère, qui revient progressivement
     if (this._flushT > 0 || this._flushOn) {

@@ -168,7 +168,7 @@ export class Game {
       });
     }
     // spectateurs au bord du court (aventure : on regarde le match de ses amis)
-    for (const sp of this.spectators || []) this.scene.remove(sp.root);
+    for (const sp of this.spectators || []) { this.scene.remove(sp.root); sp.dispose(); }
     for (const pr of this._advProps || []) this.scene.remove(pr);
     this._advProps = [];
     this.spectators = (o.spectators || []).map((ap, i) => {
@@ -241,7 +241,7 @@ export class Game {
    */
   setShowcase(look, silent = false) {
     if (this.showcase) {
-      this.scene.remove(this.showcase.avatar.root);
+      this.scene.remove(this.showcase.avatar.root); this.showcase.avatar.dispose();
       this.showcase.extra?.parent?.remove(this.showcase.extra);
       this.showcase = null;
     }
@@ -1286,7 +1286,7 @@ export class Game {
   }
 
   clearActors() {
-    for (const ac of this.actors || []) this.scene.remove(ac.avatar.root);
+    for (const ac of this.actors || []) { this.scene.remove(ac.avatar.root); ac.avatar.dispose(); }
     this.actors = null;
   }
 
@@ -1382,7 +1382,9 @@ export class Game {
       if (C) {
         // caméra au-delà du centre du cercle, face à celui qui parle
         const dx = C[0] - p.pos.x, dz = C[1] - p.pos.z, L2 = Math.hypot(dx, dz) || 1;
-        tx = C[0] + (dx / L2) * 1.4 + (dz / L2) * 0.5; tz = C[1] + (dz / L2) * 1.4 - (dx / L2) * 0.5;
+        // attablés : cadrage plus de côté, pour que le mât du parasol et les épaules ne coupent pas l'image
+        const bk = p.seat?.table ? 1.25 : 1.4, lat = p.seat?.table ? 1.05 : 0.5;
+        tx = C[0] + (dx / L2) * bk + (dz / L2) * lat; tz = C[1] + (dz / L2) * bk - (dx / L2) * lat;
       }
       const k = cs.cp ? 1 - Math.exp(-dt * 3) : 1;
       cs.cp ??= cam.position.clone();
@@ -1613,8 +1615,8 @@ export class Game {
       const incoming = this.state === 'rally' && this.referee.lastHitterSide !== h.side;
       const type = serving ? 'serve' : h.armed ? this.previewType(h) : 'drive';
       const t = targetFromAim(h.aim, type, h.side, this.referee.serveBox, h.pos);
-      this.effects.setReticle(t.x, t.z, (serving || incoming) && !h.isOutside());
-      this.effects.setPlayerRing(h.pos);
+      this.effects.setReticle(t.x, t.z, (serving || incoming) && !h.isOutside() && !this.cutscene && !this.roam);
+      this.effects.setPlayerRing(this.cutscene || this.roam ? null : h.pos);
       this.hud.setPower(h.armed ? h.armed.power : null, h.armed ? this.previewLabel(h) : '', h.armed?.button === 'D' && h.armed.held);
       this.hud.setEnergy(h.energy);
     } else {

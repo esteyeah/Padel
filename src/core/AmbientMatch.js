@@ -108,7 +108,7 @@ export class AmbientMatch {
   }
 
   dispose() {
-    for (const p of this.players) this.scene.remove(p.av.root);
+    for (const p of this.players) { this.scene.remove(p.av.root); p.av.dispose(); }
     this.scene.remove(this.ball);
   }
 }
