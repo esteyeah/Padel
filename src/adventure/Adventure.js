@@ -46,6 +46,8 @@ const EXTRA = ADV_NPCS;
 const LABEL = { hostess: 'L\'hôtesse', lea: 'Léa', flavien: 'Flavien', chico: 'Chico', tison: 'Benjamin Tison', fan: 'Une supportrice', zlatan: 'Zlatan', zidane: 'Zidane', tapia: 'Tapia', coello: 'Coello', ruffier: 'Stéphane Ruffier', nasri: 'Samir Nasri', mandanda: 'Steve Mandanda', hanouna: 'Cyril Hanouna', benarfa: 'Hatem Ben Arfa', lacheau: 'Philippe Lacheau', sichez: 'Romain Sichez', journalist: 'Journaliste', veteran: 'Un vieux joueur', philippe: 'Philippe', eliott: 'Eliott', jean: 'Jean', raf: 'Raf', coach: 'Coach Roméo', camille: 'Camille', timeo: 'Timéo', mayor: 'Le maire', payet: 'Dimitri Payet', louka: 'Louka', gege: 'Gégé', momo: 'Momo', opp: 'Adversaire', ref: 'Juge-arbitre', narr: 'Narrateur' };
 const val = (v, c) => (typeof v === 'function' ? v(c) : v);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+import { ROAM_TALK2, OVERHEARD2, REST2 } from './Talk2.js';
+import { freshPick } from '../core/Fresh.js';
 import { REST, GROUP, FRIEND_ACTS, COACH_TRAIN, ROAM_TALK } from './FreeTime.js';
 
 export class AdventureUI {
@@ -453,13 +455,18 @@ export class AdventureUI {
     const start = pts[0];
     const ACT = { hab1: 'chat', hab2: 'chat', hab3: 'drink', hab4: 'wander', camille: 'swing', timeo: 'phone', eliott: 'chat', louka: 'chat', jean: 'swing', raf: 'swing', coach: 'wander', mayor: 'phone', gege: 'drink', flavien: 'drink', hostess: 'wander', lea: 'phone' };
     const acts = {};
+    // qui préfère s'asseoir aujourd'hui (les duos s'installent ensemble, volontiers en terrasse)
+    const SITS = new Set(), terrace = S.bar ? toWorld(venue, S.bar) : null, chance = (p) => Math.random() < p;
+    if (chance(0.75)) { SITS.add('hab1'); SITS.add('hab2'); }
+    if (ids.includes('louka') && ids.includes('eliott') && chance(0.6)) { SITS.add('eliott'); SITS.add('louka'); }
+    for (const [id, p] of [['hab3', 0.8], ['gege', 0.8], ['lea', 0.5], ['timeo', 0.7], ['mayor', 0.45], ['louka', 0.4]]) if (chance(p)) SITS.add(id);
     const actors = ids.map((id, i) => {
       const base = pts[(i + 1) % pts.length] || start;
       let x = base[0] + Math.sin(i * 2.4) * (2 + (i % 3)), z = base[1] + Math.cos(i * 2.4) * (2 + (i % 3));
       // Eliott et Louka discutent ensemble
       if (id === 'louka' && ids.includes('eliott')) { const e = ids.indexOf('eliott'); const b = pts[(e + 1) % pts.length] || start; x = b[0] + Math.sin(e * 2.4) * (2 + (e % 3)) + 1.1; z = b[1] + Math.cos(e * 2.4) * (2 + (e % 3)); }
       if (id === 'hab2') { const k = ids.indexOf('hab1'); const b = pts[(k + 1) % pts.length] || start; x = b[0] + Math.sin(k * 2.4) * (2 + (k % 3)) - 1.1; z = b[1] + Math.cos(k * 2.4) * (2 + (k % 3)); }
-      acts[id] = { act: ACT[id] || 'idle', faceTo: id === 'hab1' ? 'hab2' : id === 'hab2' ? 'hab1' : id === 'eliott' && ids.includes('louka') ? 'louka' : id === 'louka' ? 'eliott' : null, wander: ACT[id] === 'wander' ? { x: x + 5, z: z - 3 } : null };
+      acts[id] = { act: ACT[id] || 'idle', faceTo: id === 'hab1' ? 'hab2' : id === 'hab2' ? 'hab1' : id === 'eliott' && ids.includes('louka') ? 'louka' : id === 'louka' ? 'eliott' : null, wander: ACT[id] === 'wander' ? { x: x + 5, z: z - 3 } : null, sit: SITS.has(id), sitR: 16, sitAt: terrace && ['hab1', 'hab2', 'hab3', 'gege', 'mayor'].includes(id) ? { x: terrace[0], z: terrace[1] } : null };
       const sp = this.spec(id.startsWith('hab') ? 'random' : id, i % 2 ? 'red' : 'blue', 0, { idle: true, ovr: 30 });
       return { id, label: id.startsWith('hab') ? (sp.appearance?.female ? 'Une habituée' : 'Un habitué') : LABEL[id] || NAME[id] || id, side: 1, x, z, yaw: i * 1.3, appearance: { ...sp.appearance, name: sp.name } };
     });
@@ -479,10 +486,12 @@ export class AdventureUI {
         talk: (id, again) => {
           const rel = this.s.rel[id] || 0;
           const tk = id.startsWith('hab') ? 'hab' : id;
-          const pool = ROAM_TALK[tk] ? ROAM_TALK[tk]({ rel, ch, f, short: this.short, venue, id }) : [[{ who: id, text: 'Belle journée, hein ?' }]];
+          const tctx = { rel, ch, f, short: this.short, venue, id };
+          const pool = [...(ROAM_TALK[tk]?.(tctx) || []), ...(ROAM_TALK2[tk]?.(tctx) || [])];
+          if (!pool.length) pool.push([{ who: id, text: 'Belle journée, hein ?' }]);
           const k = ((this.s.done ??= {})['talk_' + id] || 0);
           this.s.done['talk_' + id] = k + 1;
-          const lines = pool[k % pool.length].map(conv);
+          const lines = freshPick(pool).map(conv);
           if (!again && !(this.s.talkCh ??= {})[id + ch] && PEOPLE[id]) { this.apply({ [id]: 2 }); this.s.talkCh[id + ch] = 1; }
           // propositions : pierre-feuille-ciseaux avec Eliott, quelques échanges sur un court avec d'autres
           if (id === 'eliott' && rel > -10 && k % 2 === 0) lines.push(line('eliott', 'Hé, pierre-feuille-ciseaux en trois manches ? Le perdant paie les boissons !', { choices: [{ label: 'Allez, je te prends !' }, { label: 'Pas maintenant' }], onChoose: (c) => (c === 0 ? [this.rps(0, 0, 0)] : [line('eliott', 'Trouillard ! Je plaisante. Enfin… un peu.')]) }));
@@ -493,9 +502,16 @@ export class AdventureUI {
               onChoose: (c, g) => { if (c === 0) { g.roam.pending = (gg) => gg.endRoam(() => this.rally(id)); return [line(id, 'Allez, on y va.')]; } return [line(id, `${who === 'Raf' ? 'Tu as peur, c\'est ça.' : 'Pas de souci, une autre fois.'}`)]; },
             }));
           }
+          // rien de proposé : on peut prolonger la discussion
+          if (!lines.some((l) => l.choices)) {
+            const more = (n) => ({ side: 1, label: this.short, text: freshPick(['Et sinon ?', 'Raconte.', 'Quoi de neuf, à part ça ?', 'Tu disais ?', 'J\'ai encore cinq minutes.', 'Et le reste ?']), choices: [{ label: 'Continuer à discuter' }, { label: freshPick(['À plus tard', 'J\'y vais, à tout à l\'heure', 'Je te laisse, à bientôt']) }], onChoose: (c) => (c === 0 ? [...freshPick(pool).map(conv), ...(n < 3 ? [more(n + 1)] : [])] : []) });
+            lines.push(more(0));
+          }
           this.save();
           return lines;
         },
+        overheard: OVERHEARD2,
+        rest: () => [line('me', freshPick(REST2))],
         petanqueLines: () => {
           const PET = {
             mayor: { skill: 0.97, style: 'pointeur', plomb: 0.45, hi: 'Ah, la pétanque ! Le vrai sport de Ceyreste.', win: 'Bravo ! Je dirai à tout le village que tu m\'as battu.', lose: 'Ne le prends pas mal, j\'ai quarante ans de boulodrome.', effW: {}, effL: {} },

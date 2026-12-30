@@ -5,13 +5,16 @@
 //  salle d'entraînement, vitrine, staff, classement, miroir (apparence).
 //  On y croise son partenaire, le coach, le barman et des membres du club.
 // ============================================================================
+import { TALK, talkCtx, OVERHEARD, REST_LINES } from './Talk.js';
+import { countLife } from './Life.js';
+import { freshPick } from '../core/Fresh.js';
 import * as THREE from 'three';
 import { npcSpec } from './Career.js';
 import { COACH, genericNpc } from './data/roster.js';
 import { buildClubhouse } from '../render/ClubhouseBuilding.js';
 import { GYM } from '../core/Gym.js';
 
-const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const pick = freshPick;
 
 /** Panneau au-dessus d'un stand (texte toujours face à la caméra). */
 function label(text, color) {
@@ -71,7 +74,7 @@ export function startClubhouse(ui) {
     [10.6, 11.6, 'sauter à la corde (Vitesse)', gym('rope', 10.6, 10.7, -Math.PI / 2, [8.4, 1.45, 9.7], [10.6, 1.0, 10.8])],
     [8, 11.4, 'consulter le programme d\'entraînement', go('training')],
     [-3.0, 6.3, 'regarder les tournois à la télé', go(t ? 'bracket' : 'tournaments')],
-    [-0.7, 5.55, 'commander au comptoir', (g) => g.roamLines([{ actor: 'barman', label: 'Dédé, le barman', text: pickFresh('bar', BAR) }], g.actors?.find((a) => a.id === 'barman'))],
+    [-0.7, 5.55, 'commander au comptoir', (g) => g.roamTalk(g.actors.find((a) => a.id === 'barman'))],
   ];
   /** Exercice de muscu jouable ; un bon score rapporte un point d'attribut (une fois par semaine et par exercice). */
   function gym(kind, x, z, yaw, cam, look, y = 0) {
@@ -79,7 +82,7 @@ export function startClubhouse(ui) {
       const def = GYM[kind], week = `${c.season}-${c.weekInSeason}`, ratio = score / max;
       s.gymDone ??= {};
       let reward = '';
-      if (ratio >= 0.7 && s.gymDone[kind] !== week && s.attrs[def.attr] < 99) { s.attrs[def.attr] += 1; s.gymDone[kind] = week; reward = ` +1 en ${def.attrLabel} !`; c.save(); }
+      if (ratio >= 0.7 && s.gymDone[kind] !== week && s.attrs[def.attr] < 99) { countLife(c, 'gym'); s.attrs[def.attr] += 1; s.gymDone[kind] = week; reward = ` +1 en ${def.attrLabel} !`; c.save(); }
       else if (s.gymDone[kind] === week && ratio >= 0.7) reward = ' (point déjà gagné cette semaine)';
       const res = kind === 'treadmill' ? `${score} % du temps à la bonne allure` : `${score} / ${max} réussis`;
       return [{ actor: 'coach', label: 'Coach Roméo', text: `${def.label} : ${res}.${reward} ${ratio >= 0.9 ? 'Superbe séance.' : ratio >= 0.7 ? 'Bon travail.' : 'On recommencera. Concentre-toi sur le rythme.'}` }];
@@ -138,14 +141,19 @@ export function startClubhouse(ui) {
 
   const acts = Object.fromEntries(people.map((p) => [p.id, { act: p.act, faceTo: p.faceTo || null, wander: p.wander || null, sit: !!p.sit, sitAt: p.sit || null, sitR: 2 }]));
   const actors = people.map((p, i) => ({ id: p.id, label: p.label, side: 1, x: p.x, z: p.z, yaw: i * 1.7, appearance: { ...p.spec.appearance, name: p.spec.name } }));
+  const OLD = { barman: () => BAR, cashier: () => SHOP, secretary: () => SECRETARY(c, owned), coach: () => coachLines(c, myName), partner: () => partnerLines(c, myName, t), member: () => memberLines(c, myName) };
   const talk = (id) => {
     const lab = people.find((p) => p.id === id)?.label || id;
     const L = (text, extra = {}) => ({ actor: id, label: lab, text, ...extra });
-    if (id === 'partner') return [L(pickFresh('partner', partnerLines(c, myName, t))), L('On change quelque chose dans l\'équipe ?', { choices: [{ label: 'Voir les partenaires' }, { label: 'Non, on continue ensemble' }], onChoose: (k, g) => { if (k === 0) g.roam.pending = (gg) => gg.endRoam(() => ui.show('partner')); return []; } })];
-    if (id === 'coach') return [L(pickFresh('coach', coachLines(c, myName))), L('Tu veux travailler tes attributs ?', { choices: [{ label: 'Voir mes attributs' }, { label: 'Plus tard' }], onChoose: (k, g) => { if (k === 0) g.roam.pending = (gg) => gg.endRoam(() => ui.show('attributes')); return []; } })];
-    if (id === 'barman') return [L(pickFresh('bar', BAR))];
-    if (id === 'cashier') return [L(pickFresh('shopTalk', SHOP))];
-    if (id === 'secretary') return [L(pickFresh('secretary', SECRETARY(c, owned)))];
+    const x = talkCtx(c), kind = id.startsWith('m_') ? 'member' : id;
+    const chat = () => freshPick([...TALK[kind](x), ...(OLD[kind]?.() || []).map((t) => [['', t]])]).map(([w, t2]) => (w === 'me' ? { side: 1, label: myName, text: t2 } : L(t2)));
+    // on peut poursuivre la discussion, ou passer à autre chose
+    const SPEC = { partner: ['Revoir notre équipe', 'partner'], coach: ['Travailler mes attributs', 'attributes'], cashier: ['Voir la boutique', 'shop'], secretary: ['Parler du staff', 'staff'] }[id];
+    const more = (n) => ({ side: 1, label: myName, text: freshPick(['Et sinon ?', 'Raconte-moi autre chose.', 'Quoi de neuf, au club ?', 'J\'ai encore cinq minutes.', 'Et à part ça ?', 'Tu as l\'air en forme pour parler.']), choices: [{ label: 'Continuer à discuter' }, ...(SPEC ? [{ label: SPEC[0] }] : []), { label: freshPick(['À plus tard', 'Je file, à bientôt', 'Bonne journée']) }], onChoose: (k, g) => {
+      if (k === 0) return [...chat(), ...(n < 4 ? [more(n + 1)] : [L(freshPick(['Bon, j\'ai du travail, moi !', 'Allez, je te laisse souffler.', 'On ne va pas y passer la nuit. Quoique.']))])];
+      if (SPEC && k === 1) g.roam.pending = (gg) => gg.endRoam(() => ui.show(SPEC[1]));
+      return [];
+    } });
     // certains membres demandent une photo : accepter fait plaisir, refuser fait baisser ta popularité
     const asked = (game.roam.asked ??= new Set());
     if (id.startsWith('m_') && !asked.has(id) && Math.random() < 0.5) {
@@ -154,7 +162,7 @@ export function startClubhouse(ui) {
         L(pick([`Excuse-moi ${myName}… on peut faire une photo ensemble ? C'est pour mon fils, il est fan de toi.`, 'Je peux avoir une photo avec toi ? Mes potes ne vont jamais me croire !', 'Une petite photo souvenir ? Promis, ça prend deux secondes.'])),
         { side: 1, label: myName, text: 'Une photo ?', choices: [{ label: 'Avec plaisir !' }, { label: 'Désolé, pas maintenant' }], onChoose: (k, g) => {
           if (k === 0) {
-            s.popularity = Math.min(100, (s.popularity ?? 50) + 1); c.save();
+            s.popularity = Math.min(100, (s.popularity ?? 50) + 1); countLife(c, 'photos'); c.save();
             const ac = g.actors?.find((a) => a.id === id);
             g.roam.pending = (gg) => gg.photoScene(ac, () => gg.roamLines([L(pick(['Merci mille fois ! Je la mets en fond d\'écran.', 'Trop bien ! Elle est parfaite.', 'Mon fils va devenir fou. Merci !']))], ac));
             return [L('Génial ! Attends, je demande à mon ami de la prendre.')];
@@ -165,14 +173,14 @@ export function startClubhouse(ui) {
         } },
       ];
     }
-    return [L(pickFresh('member', memberLines(c, myName)))];
+    return [...chat(), more(0)];
   };
   ui.hide();
   game.start({
     mode: 'career', sceneOnly: true, format: '1v1', sets: 1, matchTiebreak: 7, venue: owned ? 'myclub' : 'club', club: owned ? s.club : null, ambiance: 'day',
     lineup: { near: [{ ...c.humanSpec(c.lookFor(), 0), lane: 0 }], far: [{ ...npcSpec(genericNpc(rnd, 30), 'red', 0), lane: 0 }] },
     actors, party: false,
-    roam: { camDist: 2.0, camH: 1.75, bounds: [O.x - 11.7, O.x + 11.7, O.z - 6, O.z + 15.7], startYaw: Math.PI, acts, spots, build, talk },
+    roam: { camDist: 2.0, camH: 1.75, bounds: [O.x - 11.7, O.x + 11.7, O.z - 6, O.z + 15.7], startYaw: Math.PI, acts, spots, build, talk, overheard: OVERHEARD, rest: (seat) => [{ side: 1, label: myName, text: freshPick(REST_LINES(talkCtx(c))) }] },
     onStarted: (g) => { g.players[0].pos.set(O.x, 0, O.z - 2.5); g.players[0].avatar.racket.visible = false; if (!owned) g.hud.banner('CLUB-HOUSE', 'Aperçu : achète ton club pour en faire le tien', 3); },
     onSceneEnd: () => ui.show('hub'),
   });
@@ -193,18 +201,6 @@ const SECRETARY = (c, owned) => [
 ];
 
 // ------------------------------------------------------------------ répliques (sans répétition rapprochée)
-/** Choisit une réplique pas entendue récemment (mémorisée dans le navigateur). */
-export function pickFresh(key, list) {
-  let seen = [];
-  try { seen = JSON.parse(localStorage.getItem('padel-arena.seen.' + key) || '[]'); } catch { /* ignoré */ }
-  const fresh = list.filter((x) => !seen.includes(typeof x === 'string' ? x : x.key));
-  const out = pick(fresh.length ? fresh : list);
-  const id = typeof out === 'string' ? out : out.key;
-  seen = [...seen.filter((x) => x !== id), id].slice(-Math.max(1, Math.floor(list.length * 0.75)));
-  try { localStorage.setItem('padel-arena.seen.' + key, JSON.stringify(seen)); } catch { /* ignoré */ }
-  return out;
-}
-
 const BAR = [
   'Un sirop menthe pour le champion ? La bière, c\'est après le match.',
   'Tu as vu ? J\'ai mis ta photo derrière le comptoir. À côté de celle du président. Elle est plus grande.',

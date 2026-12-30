@@ -8,6 +8,7 @@
 //  Architecture "prête pour le réseau" : la simulation (step) ne dépend que des
 //  intentions des contrôleurs ; le rendu (frame) est séparé.
 // ============================================================================
+import { markSaid, freshPick } from './Fresh.js';
 import { collectSeats, nearestSeat, sitDown, updateSit, sitCamera } from './Sitting.js';
 import * as THREE from 'three';
 import { FIXED_DT, COURT, DIFFICULTY, PROFILES, flatStats, clamp } from '../config.js';
@@ -903,6 +904,7 @@ export class Game {
     cs.i++; cs.t = 0;
     if (cs.i >= cs.lines.length) { this.endCutscene(); return; }
     const L = cs.lines[cs.i];
+    markSaid(L.text);
     if (L.goto) { cs.i = cs.lines.findIndex((x) => x.id === L.goto) - 1; this.nextLine(); return; }
     const who = (L.actor && this.actors?.find((x) => x.id === L.actor)) || this.players.find((p) => L.name && p.name === L.name) || (L.side === 1 ? this.teams[1][0] : this.teams[-1][0]);
     cs.who = who;
@@ -1107,6 +1109,8 @@ export class Game {
   roamNpcs(dt, frozen, C = null) {
     const p = this.players[0].pos;
     let near = null, best = 1.9;
+    if (!frozen && !this.cutscene) this.overhear(dt); else if (this._ohEl) { this._ohEl.classList.remove('show'); if (this.roam.oh) this.roam.oh.conv = null; }
+    const oh = this.roam.oh?.conv ? this.roam.oh : null, says = (q) => q === (oh.i % 2 ? oh.b : oh.a) && oh.t > 0.7, inOh = (q) => oh && oh.i >= 0 && (q === oh.a || q === oh.b);
     for (const ac of this.actors || []) {
       if (frozen && this.roam.pet && (ac === this.roam.pet.opp)) continue;
       if (C && !ac.seat && Math.hypot(ac.pos.x - C[0], ac.pos.z - C[1]) < 2.2) continue;
@@ -1117,7 +1121,7 @@ export class Game {
         // assis : seul le regard se tourne vers nous ou vers son voisin
         const s = ac.seat, o = d < 3 ? p : ac.faceTo && this.actors.find((x) => x.id === ac.faceTo)?.pos, act = ac.act;
         if (o) { look = Math.atan2(o.x - s.x, o.z - s.z) - s.yaw; while (look > Math.PI) look -= Math.PI * 2; while (look < -Math.PI) look += Math.PI * 2; look = Math.max(-1.05, Math.min(1.05, look)); }
-        const cs = this.cutscene; talking = cs ? cs.who === ac && cs.t < (cs.talkFor || 0) : act === 'chat' && Math.sin(this.time * 0.6 + ac.home.x) > 0;
+        const cs = this.cutscene; talking = cs ? cs.who === ac && cs.t < (cs.talkFor || 0) : inOh(ac) ? says(ac) : act === 'chat' && Math.sin(this.time * 0.6 + ac.home.x) > 0;
         pose = cs && talking ? 'chat' : act === 'drink' ? 'drink' : act === 'phone' ? 'phone' : act === 'chat' ? (talking ? 'chat' : s.table ? 'table' : null) : s.table ? 'table' : Math.sin(this.time * 0.07 + ac.home.z) > 0.3 ? 'elbows' : null;
         ac.avatar.talking = talking; ac.avatar.root.position.set(s.x, s.y, s.z);
         ac.avatar.animate(dt, { speed: 0, fwd: 0, side: 0, yaw: s.yaw, look, ready: false, armed: null, swing: null, casual: true, pose, seat: s.h, rest: s.rest });
@@ -1135,7 +1139,7 @@ export class Game {
       } else {
         const other = ac.faceTo && this.actors.find((x) => x.id === ac.faceTo);
         if (other) yaw = Math.atan2(other.pos.x - ac.pos.x, other.pos.z - ac.pos.z);
-        if (ac.act === 'chat') { pose = 'chat'; talking = Math.sin(this.time * 0.6 + ac.home.x) > 0; }
+        if (ac.act === 'chat') { talking = inOh(ac) ? says(ac) : Math.sin(this.time * 0.6 + ac.home.x) > 0; pose = talking ? 'chat' : Math.sin(this.time * 0.09 + ac.home.z) > 0 ? 'arms' : null; }
         else if (ac.act === 'drink') pose = 'drink';
         else if (ac.act === 'phone') pose = 'phone';
         else if (ac.act === 'swing') {
@@ -1152,9 +1156,26 @@ export class Game {
     return near;
   }
 
+  /** Bribes de conversation entendues en passant près de deux personnes qui discutent. */
+  overhear(dt) {
+    const R = this.roam, O = (R.oh ??= { t: 2, i: -1, conv: null }), p = this.players[0].pos; if (!R.overheard) return;
+    const el = (this._ohEl ??= document.body.appendChild(Object.assign(document.createElement('div'), { id: 'overhear' })));
+    O.t -= dt;
+    const near = (a) => Math.hypot(a.pos.x - p.x, a.pos.z - p.z);
+    if (O.conv && near(O.a) > 6) { O.conv = null; O.t = 3; el.classList.remove('show'); }
+    if (O.t > 0) return;
+    if (O.conv && ++O.i < O.conv.length) {
+      const sp = O.i % 2 ? O.b : O.a; el.innerHTML = `<b>${sp.label}</b>${O.conv[O.i]}`; el.classList.add('show'); O.t = 1.5 + O.conv[O.i].length * 0.055; return;
+    }
+    if (O.conv) { O.conv = null; O.t = 9 + Math.random() * 10; el.classList.remove('show'); return; }
+    const a = (this.actors || []).find((q) => q.act === 'chat' && q.faceTo && near(q) < 4.2), b = a && this.actors.find((q) => q.id === a.faceTo);
+    if (!b || Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) > 2.6) { O.t = 0.8; return; }
+    Object.assign(O, { a, b, i: -1, conv: freshPick(R.overheard, true), t: 0.2 });
+  }
+
   /** Assis : discuter avec son voisin, souffler, regarder autour de soi. */
   sitMenu(nb) {
-    const R = this.roam; if (nb) { this.roamTalk(nb); return; }
+    const R = this.roam; R.sitNb = nb; if (nb) { this.roamTalk(nb); return; }
     const lines = R.rest?.(R.sit.s) || [{ side: 1, label: this.players[0].name, text: 'On est bien, là.' }];
     this.roamLines(lines);
   }
@@ -1184,10 +1205,14 @@ export class Game {
   /** Cinématique « photo souvenir » : toi et la personne côte à côte, l'appareil en face, flash. */
   photoScene(ac, onDone) {
     const R = this.roam, me = this.players[0];
+    // tout le monde se lève pour la photo ; la personne retournera s'asseoir après
+    const back = ac.seat; ac.seat = null;
+    if (R.sit) { const s = R.sit.s; s.by = null; R.sit = null; me.pos.x += Math.sin(s.yaw) * 0.55; me.pos.z += Math.cos(s.yaw) * 0.55; }
+    if (back) { ac.pos.x += Math.sin(back.yaw) * 0.55; ac.pos.z += Math.cos(back.yaw) * 0.55; }
     const mx = (me.pos.x + ac.pos.x) / 2, mz = (me.pos.z + ac.pos.z) / 2;
     const ang = Math.atan2(ac.pos.x - me.pos.x, ac.pos.z - me.pos.z) + Math.PI / 2;   // direction de l'objectif
     const dx = Math.sin(ang), dz = Math.cos(ang), sx = Math.cos(ang), sz = -Math.sin(ang);
-    R.photo = { t: 0, ac, onDone, spot: [mx, mz], dir: [dx, dz], side: [sx, sz], flashed: false, from: [ac.pos.x, ac.pos.z] };
+    R.photo = { t: 0, ac, onDone, back, spot: [mx, mz], dir: [dx, dz], side: [sx, sz], flashed: false, from: [ac.pos.x, ac.pos.z] };
     this.hud.hint('');
   }
 
@@ -1217,6 +1242,7 @@ export class Game {
       document.body.appendChild(f); requestAnimationFrame(() => { f.style.opacity = '0'; }); setTimeout(() => f.remove(), 700);
     }
     if (P.t > 3.0) {
+      if (P.back) { ac.seat = P.back; ac.pos.x = P.back.x; ac.pos.z = P.back.z; }
       R.photo = null; me.avatar.talking = ac.avatar.talking = false;
       this.hud.banner('PHOTO SOUVENIR', 'Elle fera plaisir à quelqu\'un', 2.2);
       P.onDone?.();
@@ -1235,6 +1261,8 @@ export class Game {
   startPetanque(id, opts = {}) {
     const R = this.roam, ac = (this.actors || []).find((a) => a.id === id);
     if (!ac || !R.petanque) return;
+    if (ac.seat) { ac.seat.by = null; ac.seat = null; }
+    if (R.sit) { R.sit.s.by = null; R.sit = null; }
     // les boules de décor posées sur le terrain disparaissent le temps de la partie
     const deco = [];
     this.scene.traverse((o) => { const m = o.material; if (o.isMesh && m && !Array.isArray(m) && ((m.metalness === 0.95 && m.color?.getHex() === 0xb8bcc2) || m.color?.getHex() === 0xe0b020 || m.color?.getHex() === 0xff3d00) && o.parent !== R.pet?.group) { deco.push(o); o.visible = false; } });
@@ -1245,6 +1273,7 @@ export class Game {
   endRoam(next = null) {
     const cb = next || this.opts.onSceneEnd;
     this.roam?.onEnd?.();
+    this._ohEl?.classList.remove('show');
     for (const m of this.roam?.matches || []) m.dispose();
     if (this.roam?.props) this.scene.remove(this.roam.props);
     this.roam?.pet?.dispose();
@@ -1360,6 +1389,9 @@ export class Game {
       const SY = this.opts.sceneY || 0;
       // assis : la caméra descend à hauteur de visage ; jamais derrière un mur
       const sitting = p.seat || (this.roam?.sit && p === me0 ? this.roam.sit.s : null), hy = sitting ? sitting.h + 0.74 : 1.5, PY = sitting ? sitting.y : SY;
+      // assis côte à côte : caméra devant le banc, les deux dans le cadre
+      const mine = this.roam?.sit?.s, side = mine && (p === me0 ? this.roam.sitNb : p)?.seat, both = side && Math.cos(side.yaw - mine.yaw) > 0.5 ? side : null;
+      if (both) { const fx = Math.sin(mine.yaw), fz = Math.cos(mine.yaw), mx = (mine.x + both.x) / 2, mz = (mine.z + both.z) / 2, k2 = p === me0 ? 1 : -1; tx = mx + fx * 1.75 + fz * 0.45 * k2; tz = mz + fz * 1.75 - fx * 0.45 * k2; }
       if (this.roam?.rc && this.roam.col) {
         const h0 = new THREE.Vector3(p.pos.x, PY + hy, p.pos.z), dv = new THREE.Vector3(tx, PY + hy + 0.2, tz).sub(h0), l = dv.length();
         this.roam.rc.set(h0, dv.normalize()); this.roam.rc.far = l + 0.15; const hit = this.roam.rc.intersectObjects(this.roam.col, false).find((q) => q.distance > 0.45);
@@ -1367,7 +1399,7 @@ export class Game {
       }
       cs.cp.x += (tx - cs.cp.x) * k; cs.cp.y += (PY + hy + (sitting ? 0.18 : 0.22) - cs.cp.y) * k; cs.cp.z += (tz - cs.cp.z) * k;
       cam.position.copy(cs.cp);
-      cam.lookAt(p.pos.x, PY + hy - 0.04, p.pos.z);
+      { const q = both ? (p === me0 ? both : mine) : null, w = q ? 0.28 : 0; cs.look ??= new THREE.Vector3(p.pos.x, PY + hy - 0.04, p.pos.z); cs.look.lerp(new THREE.Vector3(p.pos.x + (q ? q.x - p.pos.x : 0) * w, PY + hy - (sitting ? 0.17 : 0.04), p.pos.z + (q ? q.z - p.pos.z : 0) * w), 1 - Math.exp(-dt * 6)); cam.lookAt(cs.look); }
       // HD : mise au point sur celui qui parle (le reste du décor est légèrement flou)
       this.r3d.setFocus?.(Math.hypot(cam.position.x - p.pos.x, cam.position.y - PY - hy, cam.position.z - p.pos.z));
       this.cameraRig.pos.copy(cam.position);
@@ -1556,7 +1588,9 @@ export class Game {
   }
 
   render(dt) {
-    for (const p of this.players) p.updateVisual(dt, this);
+    // en cinématique, la pose est déjà donnée par la scène : on ne l'anime pas une seconde fois avec la posture de match
+    if (this.cutscene) { for (const p of this.players) if (!p.seat && !(this.roam?.sit && p === this.players[0])) p.avatar.root.position.set(p.pos.x, this.roam ? this.roam.y || 0 : this.opts.sceneY || 0, p.pos.z); }
+    else for (const p of this.players) p.updateVisual(dt, this);
     for (const sp of this.spectators || []) sp.animate(dt, { speed: 0, fwd: 0, side: 0, yaw: Math.PI / 2, look: Math.atan2(this.ball.state.p.x, this.ball.state.p.z) * 0.3, ready: false, armed: null, swing: null });
     // joueur éméché : tombe une ou deux fois pendant le match
     for (const p of this.players) {

@@ -13,6 +13,9 @@
 import { ATTR_IDS, START_VALUE, START_POINTS, MAX_VALUE, overall, upgradeCost, toStats, xpForLevel, REWARDS } from './data/attributes.js';
 import { TIERS, TOURNAMENTS, tierById, tierIndex, ROUND_SHARE, SEASON_WEEKS, pointsAtRank, rankForPoints, rankForOvr, UNRANKED, MATCH_FORMATS, FORMAT_CHOICES, DEFAULT_FORMATS } from './data/circuit.js';
 import { advanceStory } from './Story.js';
+import { ensureLife, weekly, afterMatch, countLife, formStats, bondPartner, rivalPlayers, isRival } from './Life.js';
+import { freshPick } from '../core/Fresh.js';
+import { MORE_SCENES, rivalCutscene, rivalEnd } from './Scenes.js';
 import { extras } from '../entities/Appearance.js';
 import { DECOS, STAFF, CLUB, freshClub, clubIncome, clubTournament, hostRevenue } from './Business.js';
 import { MISSION_CHARS, findCharacter } from './Characters.js';
@@ -84,7 +87,7 @@ export function drillCutscene(id, myName = 'VOUS') {
 }
 
 /** Cinématique d'avant-match contre une personnalité bavarde (Raf Tomatis…). */
-const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const pick = freshPick;      // les phrases jamais entendues d'abord
 
 /** Petites scènes d'avant-match variées : président du club, parieur, journaliste, partenaire, adversaires… */
 function ambientCutscene(ctx) {
@@ -224,13 +227,14 @@ function ambientCutscene(ctx) {
     me(pick(['Je vais faire de mon mieux.', 'On en reparle après le match.'])),
   ]);
   scenes.push(...extraScenes({ off, me, pa, myName, opp, final, tournament, tier }));
+  scenes.push(...MORE_SCENES({ off, me, pa, pick, myName, opp, final, tournament, tier, venue: ctx.venue, partner }));
   // on évite de revoir une scène vue récemment (mémorisé dans le navigateur)
   let seen = [];
   try { seen = JSON.parse(localStorage.getItem('padel-arena.seen.prematch') || '[]'); } catch { /* ignoré */ }
   const keyOf = (sc) => sc[0]?.label || '';
   const fresh = scenes.filter((sc) => !seen.includes(keyOf(sc)));
   const out = pick(fresh.length ? fresh : scenes);
-  seen = [...seen.filter((k) => k !== keyOf(out)), keyOf(out)].slice(-18);
+  seen = [...seen.filter((k) => k !== keyOf(out)), keyOf(out)].slice(-45);
   try { localStorage.setItem('padel-arena.seen.prematch', JSON.stringify(seen)); } catch { /* ignoré */ }
   return out;
 }
@@ -398,6 +402,7 @@ export class Career {
       drills: {}, trainedWeek: 0,
     }, storage);
     c.s.partner = c.partnerOptions()[0];
+    ensureLife(c);
     advanceStory(c, { type: 'start' });
     c.save();
     return c;
@@ -481,7 +486,10 @@ export class Career {
     if (offer.locked) return { ok: false, error: offer.locked };
     this.s.money = Math.max(0, this.s.money - offer.tpl.fee);
     const me = this.playerNpc();
-    this.s.tournament = createTournament(offer.tpl, { players: [me, this.s.partner], ovr: this.pairOvr }, this.rand(), this.s.week, this.formatFor(offer.tpl.tier));
+    // le duo rival s'inscrit souvent aux mêmes tournois, quand le niveau s'y prête
+    let rival = null;
+    if (this.s.stats.played >= 2 && Math.random() < 0.55) { const [lo, hi] = offer.tier.ovr; if (this.pairOvr > lo - 14 && this.pairOvr < hi + 14) rival = rivalPlayers(this, [lo, hi]); }
+    this.s.tournament = createTournament(offer.tpl, { players: [me, this.s.partner], ovr: this.pairOvr, rival }, this.rand(), this.s.week, this.formatFor(offer.tpl.tier));
     this.save();
     return { ok: true };
   }
@@ -561,6 +569,7 @@ export class Career {
     }
     Object.assign(GROWTH, this.s.growth);
     this.s.week++;
+    if (!this._defer) weekly(this);
   }
 
   /** Options de Game.start pour un atelier d'entraînement. */
@@ -598,6 +607,7 @@ export class Career {
     if (this.hasStaff('kine') && this.s.trainedWeek !== this.s.week) this.s.trainedWeek = this.s.week;
     else { this.s.trainedWeek = this.s.week; this.s.trainedTwice = this.s.week; this.nextWeek(); }
     const g = this.grant([5, 20, 35, 50][medal], 0);
+    if (medal >= 2) countLife(this, 'gym');
     this.save();
     return { ...g, medal, attr, gain, shop, label: def.label, score: result.score };
   }
@@ -638,6 +648,7 @@ export class Career {
   statsWithGear() {
     const a = { ...this.s.attrs };
     for (const [k, v] of Object.entries(rackById(this.lookFor().racket).bonus)) a[k] = Math.min(MAX_VALUE, a[k] + v);
+    formStats(this, a);
     if (this.hasStaff('physio')) { a.stamina = Math.min(MAX_VALUE, a.stamina + 5); a.speed = Math.min(MAX_VALUE, a.speed + 2); }
     return a;
   }
@@ -678,7 +689,8 @@ export class Career {
     const myLane = p.side === 'R' ? 1 : -1;
     const me = this.humanSpec(look, myLane);
     const spec = (npc, kit, lane) => npcSpec(npc, kit, lane);
-    const partner = spec(this.s.partner, myKit, -myLane);
+    const mate = bondPartner(this, this.s.partner);
+    const partner = spec(mate, myKit, -myLane);
     partner.appearance = { ...partner.appearance, ...resolveLook({ ...look, number: 7 }), skin: partner.appearance.skin, hair: partner.appearance.hair, hairStyle: partner.appearance.hairStyle, beard: partner.appearance.beard, headwear: partner.appearance.headwear, height: partner.appearance.height, build: partner.appearance.build, belly: partner.appearance.belly, racket: partner.appearance.racket, racketFace: partner.appearance.racket, racketPattern: 'arc', racketBase: null, name: this.s.partner.short };
     // mission du match (fixée au premier lancement de ce tour)
     if (!t.mission || t.missionRound !== t.round) {
@@ -700,9 +712,9 @@ export class Career {
       reputation: Math.min(1, ({ amateur: 0.15, regional: 0.4, national: 0.75, pro: 1 }[t.tier] || 0.2) + (nm.round === 'Finale' ? 0.25 : /Demi/.test(nm.round) ? 0.1 : 0)),
       replays: t.tier === 'national' || t.tier === 'pro',
       chatter: Object.fromEntries(nm.opponents.players.filter((p) => CHATTER[p.id]).map((p) => [p.short, CHATTER[p.id]])),
-      endCutscene: rafEndCutscene(nm.opponents.players, me.name),
-      ...finalCutscene(t, nm, me.name, matchCutscene(nm.opponents.players, me.name, this.s.partner, this.s.stats, { tier: t.tier, round: nm.round, tournament: t.name, venue: t.venue })),
-      lineup: { near: [me, spec(this.s.partner, myKit, -myLane)], far: [spec(a, oppKit, aLane), spec(b, oppKit, -aLane)] },
+      endCutscene: nm.opponents.players.some(isRival) ? rivalEnd(this, nm.opponents.players, me.name) : rafEndCutscene(nm.opponents.players, me.name),
+      ...finalCutscene(t, nm, me.name, (nm.opponents.players.some(isRival) ? rivalCutscene(this, nm.opponents.players, me.name) : null) || matchCutscene(nm.opponents.players, me.name, this.s.partner, this.s.stats, { tier: t.tier, round: nm.round, tournament: t.name, venue: t.venue })),
+      lineup: { near: [me, spec(mate, myKit, -myLane)], far: [spec(a, oppKit, aLane), spec(b, oppKit, -aLane)] },
     };
   }
 
@@ -779,7 +791,7 @@ export class Career {
       });
       Object.assign(GROWTH, this.s.growth);
       this.s.tournament = null;
-      this.nextWeek();
+      this._defer = true; this.nextWeek(); this._defer = false;
     }
     // le partenaire progresse un peu avec vous
     if (result.won && this.s.stats.won % 2 === 0 && this.s.partner.ovr < this.tier.ovr[1] - 4) {
@@ -806,6 +818,8 @@ export class Career {
         }
       }
     }
+    summary.life = afterMatch(this, summary, result);
+    if (finished) weekly(this);          // la semaine ne tourne qu'une fois le match compté
     summary.story = advanceStory(this, { type: 'match', summary, result });
     this.save();
     return summary;

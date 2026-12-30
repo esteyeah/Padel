@@ -4,6 +4,11 @@ import { seedOrder, winProbability, createTournament, reportPlayerResult, player
 import { TOURNAMENTS, rankForPoints, pointsAtRank, rankForOvr } from '../src/career/data/circuit.js';
 import { PRO_PAIRS, CELEBRITIES } from '../src/career/data/roster.js';
 import { ATTR_IDS } from '../src/career/data/attributes.js';
+import { EVENTS, currentEvent, answerEvent, ensureLife, goalProgress, rivalPlayers, countLife } from '../src/career/Life.js';
+import { TALK, talkCtx, OVERHEARD, REST_LINES } from '../src/career/Talk.js';
+import { MORE_SCENES, rivalCutscene, rivalEnd } from '../src/career/Scenes.js';
+import { freshPick, markSaid } from '../src/core/Fresh.js';
+import { ROAM_TALK2 } from '../src/adventure/Talk2.js';
 import { rng } from '../src/entities/Appearance.js';
 
 let fails = 0;
@@ -110,6 +115,28 @@ function simulate(seed, skillBonus = 0, log = false) {
   check('Pas deux entraînements la même semaine', (() => { c.s.trainedWeek = c.s.week; return c.reportTraining({ drill: 'serve', score: 9, medal: 3 }) === null; })());
   const d = c.drillOptions('coach');
   check('Atelier coach : tie-break 7 en simple', d.matchTiebreak === 7 && d.lineup.far.length === 1 && d.lineup.near[0].human);
+}
+// --- vie de carrière : imprévus, rivaux, objectifs, dialogues
+{
+  const c = Career.create({ name: 'Vie Test' }, memory()), L = ensureLife(c);
+  { const y = talkCtx(c); check('Dialogues possibles dès le premier jour', Object.values(TALK).every((f) => f(y).length > 5)); }
+  let bad = 0, n = 0;
+  for (const e of EVENTS) for (let k = 0; k < e.choices.length; k++) for (let j = 0; j < 4; j++) { L.event = { id: e.id }; const ev = currentEvent(c), r = answerEvent(c, k); n++; if (!ev?.text || !r?.text || /undefined|NaN/.test(ev.text + r.text + r.effects.join()) || L.event) bad++; }
+  check('Imprévus : chaque choix a une suite valable', bad === 0, `${EVENTS.length} évènements, ${n} essais`);
+  check('Forme, complicité, popularité bornées', [L.form, L.bond, c.s.popularity].every((v) => v >= 0 && v <= 100) && c.s.money >= 0);
+  check('Duo rival à notre niveau', rivalPlayers(c).every((p) => Math.abs(p.ovr - c.pairOvr) <= 6), rivalPlayers(c).map((p) => `${p.name} ${p.ovr}`).join(', '));
+  let met = 0, both = 0;
+  for (let i = 0; i < 60; i++) { const o = c.offers().filter((q) => !q.locked).sort((a, b) => a.tier.ovr[0] - b.tier.ovr[0]).pop(); if (!o) { c.nextWeek(); continue; } const lv = Math.round((o.tier.ovr[0] + o.tier.ovr[1]) / 2); for (const id of ATTR_IDS) c.s.attrs[id] = lv; c.s.partner.ovr = lv; c.enter(o.tpl.id); if (c.s.tournament.pairs.some((p) => p.id === 'rival')) met++; while (c.s.tournament) { const s = c.reportMatch({ won: i % 3 !== 0, score: '6-4' }); if (s.life?.some((x) => /Face à/.test(x))) both++; } }
+  check('Le duo rival est présent dans une partie des tournois', met > 12 && met < 50 && both > 3, `${met}/60, ${both} duels, bilan ${L.rival.w}-${L.rival.l}`);
+  check('Trois objectifs par saison, progression lisible', goalProgress(c).length === 3 && goalProgress(c).every((g) => g.have <= g.n));
+  countLife(c, 'photos'); check('Bilan de saison dans la messagerie', c.s.story.inbox.some((m) => m.id.startsWith('bilan-')));
+  const x = talkCtx(c), all = Object.values(TALK).flatMap((f) => f(x)), adv = Object.keys(ROAM_TALK2).flatMap((k) => ROAM_TALK2[k]({ rel: 50, ch: 6, f: {}, short: 'Max', venue: 'ceyreste', id: 'hab1' }));
+  check('Dialogues : aucune réplique vide', all.every((d) => d.every(([w, t]) => typeof t === 'string' && t.length && !/undefined/.test(t))) && adv.every((d) => d.length && d.every((l) => l.who && l.text)) && OVERHEARD.every((o) => o.length > 1) && REST_LINES(x).length > 5, `${all.length} + ${adv.length} conversations`);
+  const S = MORE_SCENES({ off: (label, text) => ({ label, text }), me: (text) => ({ text }), pa: (text) => ({ text }), myName: 'Max', opp: c.s.partner, final: true, tournament: 'T', tier: 'pro', venue: 'ceyreste', partner: c.s.partner });
+  check('Scènes d\'avant-match complètes', S.every((sc) => sc.every((l) => l.text)), `${S.length} scènes`);
+  check('Scènes du duo rival', [[0, 0], [3, 0], [0, 3], [2, 2]].every(([w, l]) => { L.rival.w = w; L.rival.l = l; const o = rivalPlayers(c); return rivalCutscene(c, o, 'Max').every((q) => q.text) && rivalEnd(c, o, 'Max')(true).every((q) => q.text) && rivalEnd(c, o, 'Max')(false).every((q) => q.text); }));
+  const pool = Array.from({ length: 12 }, (_, i) => `r${i}`), got = new Set(); for (let i = 0; i < 12; i++) { const p = freshPick(pool); markSaid(p); got.add(p); }
+  check('Aucune répétition tant qu\'il reste du neuf', got.size === 12);
 }
 console.log('   --- rythme (joueur moyen +0, bon +6, excellent +12) :');
 for (const bonus of [0, 6, 12]) simulate(100 + bonus, bonus, true);

@@ -8,6 +8,7 @@
 //  Chaque écran est une méthode `screen_xxx()` qui renvoie du HTML ; les
 //  actions sont déclarées par data-act / data-arg et traitées dans `act()`.
 // ============================================================================
+import { ensureLife, currentEvent, answerEvent, goalProgress, rivalNames, labelFor, FORM_LABELS, BOND_LABELS } from '../career/Life.js';
 import { startClubhouse } from '../career/Clubhouse.js';
 import { RACKET_DESIGNS } from '../entities/Racket.js';
 import { KIT_STYLES } from '../entities/Appearance.js';
@@ -124,6 +125,7 @@ export class CareerUI {
     if (this.fromMenu && screen === 'hub') { this.fromMenu = false; this.game.setShowcase(null); this.close(); return; }
     const wasEditor = this.screen === 'editor' || this.screen === 'shop';
     this.screen = screen;
+    if (screen !== 'event') this.eventResult = null;
     this.shopSel = null;
     this.params = params;
     this.focusKey = null;
@@ -260,6 +262,7 @@ export class CareerUI {
     switch (name) {
       case 'exit': this.close(); break;
       case 'clubhouse': startClubhouse(this); break;
+      case 'answer': { const ev = currentEvent(c), r = answerEvent(c, +arg); if (r) this.eventResult = { ...r, who: ev.who, title: ev.title }; this.show('event'); break; }
       case 'new': this.newDraft(); this.show('editor'); break;
       case 'look': this.newDraft(); this.show('editor'); break;
       case 'randomName':
@@ -415,13 +418,15 @@ export class CareerUI {
       ${this.header()}
       <p class="c-goal">${goal}</p>
       ${s.lastNotice ? `<p class="c-flash">${esc(s.lastNotice)}</p>` : ''}${(() => { s.lastNotice = null; return ''; })()}
-      ${this.storyCard()}
+      ${this.eventCard() || this.storyCard()}
+      ${this.lifeStrip()}
       <div class="c-grid">
         ${t
     ? `<button class="c-btn primary wide" data-nav data-default data-act="goto" data-arg="bracket">Continuer : ${esc(t.name)}<small>${roundName(t)} · ${esc(VENUES[t.venue]?.label || '')}</small></button>`
     : `<button class="c-btn primary wide" data-nav data-default data-act="goto" data-arg="tournaments">Tournois de la semaine<small>Semaine ${c.weekInSeason} · saison ${c.season}</small></button>`}
         <button class="c-btn primary wide" data-nav data-act="clubhouse">Se promener au club-house<small>${s.club ? 'Ton club-house : boutique, vestiaires, trophées, buvette…' : 'Aperçu (achète ton club pour qu\'il soit à toi)'}</small></button>
         ${t ? '' : `<button class="c-btn" data-nav data-act="goto" data-arg="training">Entraînement<small>${c.canTrain() ? 'Un atelier par semaine' : 'Déjà fait cette semaine'}</small></button>`}
+        <button class="c-btn" data-nav data-act="goto" data-arg="season">Ma saison<small>${goalProgress(c).filter((g) => g.done).length} objectif${goalProgress(c).filter((g) => g.done).length > 1 ? 's' : ''} sur 3 · rivaux · sponsor</small></button>
         <button class="c-btn" data-nav data-act="goto" data-arg="attributes">Attributs<small>${s.sp > 0 ? `<em>${s.sp} point${s.sp > 1 ? 's' : ''} à dépenser</em>` : 'Aucun point disponible'}</small></button>
         <button class="c-btn" data-nav data-act="goto" data-arg="shop">Boutique<small>${fr(s.shopPts)} points boutique</small></button>
         <button class="c-btn" data-nav data-act="look">Apparence<small>Tenue, physique, raquette, sac</small></button>
@@ -436,8 +441,50 @@ export class CareerUI {
       <div class="c-foot">${s.stats.won} victoire${s.stats.won > 1 ? 's' : ''} sur ${s.stats.played} match${s.stats.played > 1 ? 's' : ''} · ${s.stats.titles} titre${s.stats.titles > 1 ? 's' : ''}
         · ${s.stats.missions || 0} mission${(s.stats.missions || 0) > 1 ? 's' : ''} réussie${(s.stats.missions || 0) > 1 ? 's' : ''}
         · meilleur classement : ${rankLabel(s.stats.bestRank)}
-        · popularité : ${s.popularity ?? 50} / 100
         <button class="c-link" data-nav data-act="goto" data-arg="erase">Effacer la carrière</button></div>`;
+  }
+
+  /** Imprévu de la semaine ou interview en attente. */
+  eventCard() {
+    const ev = currentEvent(this.career); if (!ev) return '';
+    return `<button class="c-story event" data-nav data-default data-act="goto" data-arg="event"><span class="c-story-tag">${esc(ev.who)}</span><b>${esc(ev.title)}</b><small>${esc(ev.text.slice(0, 90))}…</small></button>`;
+  }
+
+  /** Forme, complicité, popularité d'un coup d'œil. */
+  lifeStrip() {
+    const c = this.career, L = ensureLife(c), pop = c.s.popularity ?? 50;
+    const bar = (label, v, txt) => `<div class="c-gauge"><span>${label}</span><b>${txt}</b><i><u style="width:${Math.round(v)}%" class="${v < 30 ? 'low' : v > 70 ? 'high' : ''}"></u></i></div>`;
+    return `<div class="c-gauges">${bar('Forme', L.form, labelFor(FORM_LABELS, L.form))}${bar(`Complicité avec ${esc(c.s.partner.name.split(' ')[0])}`, L.bond, labelFor(BOND_LABELS, L.bond))}${bar('Popularité', pop, `${pop} / 100`)}</div>`;
+  }
+
+  screen_event() {
+    const r = this.eventResult;
+    if (r) {
+      return `<div class="c-letter"><div class="c-letter-from"><b>${esc(r.who)}</b></div><div class="c-title">${esc(r.title).toUpperCase()}</div>
+        <p class="c-letter-text">${esc(r.text)}</p>${r.effects.length ? `<ul class="c-fx">${r.effects.map((e) => `<li class="${e.includes('−') ? 'down' : 'up'}">${esc(e)}</li>`).join('')}</ul>` : ''}</div>
+        <div class="c-actions"><button class="c-btn primary" data-nav data-default data-act="goto" data-arg="hub">Continuer</button></div>`;
+    }
+    const ev = currentEvent(this.career);
+    if (!ev) return this.screen_hub();
+    return `<div class="c-letter"><div class="c-letter-from"><b>${esc(ev.who)}</b><span>Semaine ${this.career.weekInSeason}</span></div><div class="c-title">${esc(ev.title).toUpperCase()}</div>
+      <p class="c-letter-text">${esc(ev.text)}</p></div>
+      <div class="c-choices">${ev.choices.map((x, i) => `<button class="c-btn" data-nav ${i ? '' : 'data-default'} data-act="answer" data-arg="${i}">${esc(x)}</button>`).join('')}</div>`;
+  }
+
+  screen_season() {
+    const c = this.career, L = ensureLife(c), k = L.count, [a, b] = rivalNames(c);
+    return `
+      <div class="c-title">MA SAISON ${c.season}</div>
+      <p class="c-lead small">${k.wins} victoire${k.wins > 1 ? 's' : ''}, ${k.losses} défaite${k.losses > 1 ? 's' : ''}, ${k.titles} titre${k.titles > 1 ? 's' : ''}. Meilleure série : ${k.bestStreak}.</p>
+      ${this.lifeStrip()}
+      <p class="c-hint">La forme baisse à chaque match et remonte de semaine en semaine : elle joue sur ta vitesse, ton endurance et tes frappes. La complicité rend ton partenaire plus ou moins à l'aise.</p>
+      <div class="c-sub">Objectifs de la saison</div>
+      <ul class="c-goals">${goalProgress(c).map((g) => `<li class="${g.done ? 'done' : ''}"><b>${esc(g.text)}</b><span>${g.done ? 'Rempli' : `${g.have} / ${g.n}`}</span><i><u style="width:${Math.round((g.done ? 1 : g.have / g.n) * 100)}%"></u></i></li>`).join('')}</ul>
+      <div class="c-sub">Tes rivaux</div>
+      <div class="c-rival"><span>${esc(c.s.profile.name.split(' ')[0])} et ${esc(c.s.partner.name.split(' ')[0])}</span><b>${L.rival.w} – ${L.rival.l}</b><span>${esc(a)} et ${esc(b)}</span></div>
+      <div class="c-sub">Sponsor</div>
+      <p class="c-lead small">${L.sponsor ? `${esc(L.sponsor.name)} · ${fr(L.sponsor.weekly)} € par semaine, encore ${L.sponsor.left} semaine${L.sponsor.left > 1 ? 's' : ''}${L.sponsor.target ? ` · prime de ${fr(L.sponsor.prime)} € à ${L.sponsor.target} victoires (${L.sponsor.wins})` : ''}.` : 'Aucun contrat en cours. Les marques viennent d\'elles-mêmes quand on gagne.'}</p>
+      <div class="c-actions"><button class="c-btn primary" data-nav data-default data-act="goto" data-arg="hub">Retour</button></div>`;
   }
 
   storyCard() {
@@ -637,6 +684,7 @@ export class CareerUI {
         <li><b>+${s.xp} XP</b>${s.sp ? ` · <b>+${s.sp} point${s.sp > 1 ? 's' : ''} de compétence</b>` : ''}${s.shop ? ` · <b>+${s.shop} points boutique</b>` : ''}</li>
         ${mission}
         ${s.levelUps ? `<li class="up"><b>Niveau ${c.s.level} !</b></li>` : ''}
+        ${(s.life || []).map((x) => `<li class="up">${esc(x)}</li>`).join('')}
         ${end}
       </ul>
       <div class="c-actions">

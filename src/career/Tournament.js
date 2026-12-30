@@ -104,6 +104,12 @@ export function createTournament(tpl, playerPair, rand, week, formatId = null) {
   const tier = tierById(tpl.tier);
   const fmt = MATCH_FORMATS[formatId] || { sets: tier.sets, gamesPerSet: tier.gamesPerSet, matchTiebreak: 0 };
   const field = buildField(tpl, tpl.draw - 1, rand, playerPair.players.map((p) => p.short));
+  if (playerPair.rival) {
+    // il prend la place d'une paire anonyme (sinon, de la moins bien classée du tableau)
+    let k = field.findIndex((p) => p.players.every((q) => q.kind === 'generic'));
+    if (k < 0) k = field.reduce((m, p, i) => (p.ovr < field[m].ovr && !p.players.some((q) => q.regular) ? i : m), 0);
+    if (k >= 0) field[k] = { id: 'rival', players: playerPair.rival, ovr: pairOvr(playerPair.rival) };
+  }
   const pairs = [...field, { id: 'player', players: playerPair.players, ovr: playerPair.ovr, isPlayer: true }]
     .sort((a, b) => b.ovr - a.ovr)
     .map((p, i) => ({ ...p, seed: i + 1 }));
