@@ -12,6 +12,7 @@
 //
 //  Repère local : façade en z = 0, on entre vers +z. Exporte buildClubhouse(o) -> { group, rooms }.
 // ============================================================================
+import { seat, sofa, armchair, bistro, benchSeats, bake } from './Furniture.js';
 import * as THREE from 'three';
 import { makeTrophy } from '../entities/Trophy.js';
 import { makeRacketMesh, RACKET_DESIGNS } from '../entities/Racket.js';
@@ -175,15 +176,17 @@ export function buildClubhouse(o = {}) {
   for (let i = 0; i < 5; i++) {                                                     // tabourets de bar
     const x = -2.6 + i * 0.95;
     cyl(0.19, 0.19, 0.06, M(0x7b1f1f, { roughness: 0.5 }), x, 0.78, 6.15); cyl(0.025, 0.025, 0.75, chrome, x, 0.4, 6.15, 8); cyl(0.2, 0.22, 0.03, chrome, x, 0.015, 6.15);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.012, 6, 18), chrome); ring.rotation.x = Math.PI / 2; ring.position.set(x, 0.3, 6.15); g.add(ring);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.012, 6, 18), chrome); ring.rotation.x = Math.PI / 2; ring.position.set(x, 0.3, 6.15); g.add(ring); seat(g, x, 0, 6.15, 0, 0.81, { rest: 0.31, kind: 'tabouret' });
   }
   for (const [x, z] of [[-2.4, 2.0], [2.4, 2.0]]) {                                 // tables hautes près des baies
     cyl(0.4, 0.4, 0.04, M(0xece4d4, { roughness: 0.4 }), x, 1.06, z); cyl(0.035, 0.035, 1.04, black, x, 0.52, z, 8); cyl(0.25, 0.25, 0.03, black, x, 0.015, z);
     for (const dx of [-0.12, 0.14]) cyl(0.035, 0.03, 0.15, new THREE.MeshPhysicalMaterial({ color: 0xd99a1c, roughness: 0.1, transparent: true, opacity: 0.8 }), x + dx, 1.155, z);
   }
   // coin salon : canapé, table basse, plante
-  const sofaMat = M(0x37474f, { roughness: 0.9 });
-  box(2.0, 0.42, 0.85, sofaMat, 2.6, 0.21, 4.7, Math.PI / 2); box(0.22, 0.85, 2.0, sofaMat, 3.72, 0.45, 4.7); for (const dz of [-0.95, 0.95]) box(0.85, 0.6, 0.18, sofaMat, 3.1, 0.3, 4.7 + dz);
+  const lounge = new THREE.Group(); g.add(lounge);
+  sofa(lounge, 3.35, 4.7, -Math.PI / 2, { n: 2, color: 0x37474f }); armchair(lounge, 1.95, 3.4, 0.25, { color: 0x8a4b32 });
+  bistro(lounge, -2.5, 4.35, { n: 3, ry: 0.4, color: 0x2f5f8a });
+  bake(lounge);
   box(0.9, 0.04, 0.6, M(0x6d4c41, { roughness: 0.4 }), 1.9, 0.42, 4.7); for (const [dx, dz] of [[-0.4, -0.25], [0.4, -0.25], [-0.4, 0.25], [0.4, 0.25]]) cyl(0.02, 0.02, 0.4, black, 1.9 + dx, 0.2, 4.7 + dz, 6);
   cyl(0.2, 0.16, 0.4, M(0xd7ccc8), -3.5, 0.2, 0.6); cyl(0.45, 0.1, 1.2, M(0x3f6b2a, { roughness: 0.9 }), -3.5, 1.0, 0.6, 9);
   // télé et ardoise
@@ -257,6 +260,7 @@ export function buildClubhouse(o = {}) {
   for (const z of [2.6, 5.4]) {                                                    // bancs à lattes
     for (let l = 0; l < 3; l++) box(3.2, 0.03, 0.1, M(0xb08a5a, { roughness: 0.6 }), 8.4, 0.45, z - 0.12 + l * 0.12);
     for (const dx of [-1.4, 1.4]) box(0.05, 0.44, 0.34, chrome, 8.4 + dx, 0.22, z);
+    benchSeats(g, 8.3, z, z < 4 ? 0 : Math.PI, 1.95, 0.465);
   }
   for (const [x, z, c] of [[7.3, 2.6, 0xffffff], [9.1, 5.4, 0x1e88e5]]) { const t = box(0.6, 0.04, 0.32, M(c, { roughness: 1 }), x, 0.48, z); t.rotation.z = 0.06; }
   box(0.55, 0.3, 0.25, M(0x263238, { roughness: 0.6 }), 9.6, 0.62, 2.6);                         // sac de sport
@@ -278,7 +282,7 @@ export function buildClubhouse(o = {}) {
   }
   for (let i = 0; i < 4; i++) { cyl(0.012, 0.012, 0.08, chrome, 8.3, 1.6, 6.6 + i * 0.4, 6); }                   // patères
   for (const [z, c] of [[6.6, 0xffffff], [7.4, 0x1e88e5]]) box(0.04, 0.7, 0.35, M(c, { roughness: 1 }), 8.27, 1.25, z);   // serviettes suspendues
-  box(0.4, 0.42, 1.2, M(0xb08a5a, { roughness: 0.6 }), 11.6, 0.21, 6.9);                                         // banc
+  box(0.4, 0.42, 1.2, M(0xb08a5a, { roughness: 0.6 }), 11.6, 0.21, 6.9); benchSeats(g, 11.6, 6.9, -Math.PI / 2, 1.2, 0.42);                                         // banc
   panel(g, ['DOUCHES'], { w: 0.8, h: 0.25, bg: '#0b2a5b', fg: '#ffffff', size: 150, x: 9.2, y: 2.35, z: 6.08, ry: Math.PI, glow: 0.3 });
   panel(g, o.next ? ['PROCHAIN MATCH', { text: o.next.round || '', size: 56 }, { text: `contre ${o.next.opp}`, size: 60 }, { text: o.next.tournament || '', size: 46 }] : ['TABLEAU', { text: 'Pas de match prévu', size: 60 }, { text: 'Inscris-toi à un tournoi', size: 50 }], { w: 1.6, h: 1.1, bg: '#fbfbfb', fg: '#1a1a1a', size: 74, x: 4.13, y: 1.6, z: 6.6, ry: Math.PI / 2, glow: 0.05, frame: 0xb0bec5 });
 
@@ -315,7 +319,8 @@ export function buildClubhouse(o = {}) {
   box(2.0, 0.05, 0.9, M(0x5d4037, { roughness: 0.4 }), 0, 0.76, 13.6); for (const [dx, dz] of [[-0.9, -0.38], [0.9, -0.38], [-0.9, 0.38], [0.9, 0.38]]) box(0.05, 0.74, 0.05, black, dx, 0.37, 13.6 + dz);
   box(0.55, 0.34, 0.03, black, 0, 1.0, 13.85); box(0.5, 0.28, 0.01, M(0x2b6cb0, { emissive: 0x1e4f8a, emissiveIntensity: 0.6 }), 0, 1.0, 13.83);
   cyl(0.25, 0.25, 0.08, black, 0, 0.48, 14.5); box(0.45, 0.6, 0.06, black, 0, 0.82, 14.75); cyl(0.03, 0.03, 0.42, chrome, 0, 0.22, 14.5, 8);   // fauteuil
-  for (const dx of [-0.6, 0.6]) { cyl(0.22, 0.22, 0.06, M(0x455a64), dx, 0.46, 12.6); box(0.42, 0.45, 0.05, M(0x455a64), dx, 0.72, 12.4); }   // chaises visiteurs
+  for (const dx of [-0.6, 0.6]) { cyl(0.22, 0.22, 0.06, M(0x455a64), dx, 0.46, 12.6); box(0.42, 0.45, 0.05, M(0x455a64), dx, 0.72, 12.4); cyl(0.02, 0.02, 0.44, chrome, dx, 0.22, 12.6, 8); cyl(0.19, 0.21, 0.02, chrome, dx, 0.012, 12.6); seat(g, dx, 0, 12.6, 0, 0.49, { kind: 'chaise' }); }
+  seat(g, 0, 0, 14.48, Math.PI, 0.52, { kind: 'fauteuil', table: true });   // chaises visiteurs
   box(1.4, 2.0, 0.38, M(0x6d4c41, { roughness: 0.5 }), -3.0, 1.0, 15.6);       // bibliothèque à classeurs
   for (let r = 0; r < 4; r++) for (let i = 0; i < 8; i++) box(0.1, 0.32, 0.26, M([0xc62828, 0x1565c0, 0xf9a825, 0x2e7d32][(r + i) % 4], { roughness: 0.8 }), -3.55 + i * 0.15, 0.3 + r * 0.48, 15.5);
   cyl(0.2, 0.16, 0.4, M(0xd7ccc8), 3.3, 0.2, 15.4); cyl(0.4, 0.1, 1.2, M(0x3f6b2a, { roughness: 0.9 }), 3.3, 1.0, 15.4, 9);

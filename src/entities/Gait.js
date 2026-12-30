@@ -34,7 +34,7 @@ function solveLeg(L, pelvis, toe, pitch) {
  * Pose le bassin puis les deux jambes ; renvoie l'intensité de marche.
  */
 export function walk(av, o) {
-  const { dt, casual } = o, st = av._gait || (av._gait = { v: 0, sit: 0, stag: 0, t: Math.random() * 20, turn: 0 }), mir = av.app.hand < 0 ? -1 : 1;
+  const { dt, casual } = o, st = av._gait || (av._gait = { v: 0, sit: o.seat != null ? 1 : 0, stag: 0, t: Math.random() * 20, turn: 0 }), mir = av.app.hand < 0 ? -1 : 1;
   st.v += (o.speed - st.v) * (1 - Math.exp(-dt * 14)); st.t += dt; st.turn += (clamp(Math.abs(o.turn) / 2.5, 0, 1) - st.turn) * (1 - Math.exp(-dt * 8));
   st.sit += ((o.seat != null ? 1 : 0) - st.sit) * (1 - Math.exp(-dt * 4.2)); if (o.seat != null) st.seat = o.seat; if (st.sit < 0.004) st.sit = 0;
   st.stag += (o.stag - st.stag) * (1 - Math.exp(-dt * 9));

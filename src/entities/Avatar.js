@@ -33,6 +33,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 const THIGH = 0.44, SHIN = 0.43;
 const POLE_R = new THREE.Vector3(-0.6, -1, -0.45), POLE_OVER = new THREE.Vector3(-1, -0.2, -0.4), POLE_L = new THREE.Vector3(0.6, -1, -0.35);
+const POLE_PHONE = new THREE.Vector3(0.55, -0.75, 0.55);
 export const SHOULDER_H = 1.46;   // hauteur d'épaule (taille 1.0)
 export const ARM_REACH = 0.86;    // épaule -> centre du tamis
 
@@ -314,7 +315,7 @@ hairCard: hairMaterial(new THREE.Color(a.hair).multiplyScalar(1.1)),
     this.brows = [1, -1].map((sx) => { const m = new THREE.Mesh(browGeometry(F, a, sx), browM); h.add(m); return m; });
     // cheveux : plantés mèche par mèche (HairStyles.js), rien sous la casquette
     const hw0 = a.headwear;
-    const covered = hw0 === 'cap' ? Z.cap : hw0 === 'capback' ? (d) => Z.cap({ x: d.x, y: d.y, z: -d.z }) : hw0 === 'bandana' ? (d) => d.y > 0.33 + 0.12 * d.z && d.y < 0.65 + 0.12 * d.z : hw0 === 'band' || hw0 === 'visor' ? Z.band : null;
+    const covered = hw0 === 'cap' ? Z.cap : hw0 === 'capback' ? Z.capback : hw0 === 'bandana' ? (d) => d.y > 0.33 + 0.12 * d.z && d.y < 0.65 + 0.12 * d.z : hw0 === 'band' || hw0 === 'visor' ? Z.band : null;
     growHair(F, a, covered, { card: (g) => P.add(h, g, mat.hairCard), solid: (g) => P.add(h, g, mat.hair), tie: (g) => P.add(h, g, mat.dark) });
     // barbe : ombre peinte dans la peau (Human.js) + poils individuels
     {
@@ -332,7 +333,7 @@ hairCard: hairMaterial(new THREE.Color(a.hair).multiplyScalar(1.1)),
     }
     // accessoires : coques ajustées au crâne (au-dessus des cheveux), visière et écusson
     const hw = a.headwear;
-    const capM = a.capColor != null ? mat.capMat : mat.shirt;
+    const capM = mat.capMat;   // jamais le tissu imprimé du maillot (numéro, nom)
     const front = (y, z, out) => { const q = F.at(0, y, z); return q.multiplyScalar(1).add(new THREE.Vector3(0, -0.112, 0).multiplyScalar(0)).addScaledVector(new THREE.Vector3(0, q.y - 0.112, q.z).normalize(), out); };
     if (hw === 'band' || hw === 'visor') P.add(h, F.shell(Z.band, 0.012, { soft: false, topBoost: 0.004 }), mat.accent);
     if (hw === 'bandana') {
@@ -342,13 +343,13 @@ hairCard: hairMaterial(new THREE.Color(a.hair).multiplyScalar(1.1)),
     }
     if (hw === 'cap' || hw === 'capback') {
       const back = hw === 'capback';
-      const zone = back ? (d) => Z.cap({ x: d.x, y: d.y, z: -d.z }) : Z.cap;
+      const zone = back ? Z.capback : Z.cap;
       P.add(h, F.shell(zone, 0.02, { soft: false, topBoost: 0.014 }), capM);
       // bouton au sommet
       P.add(h, new THREE.SphereGeometry(0.008, 8, 6), capM, [0, F.at(0, 1, 0).y + 0.034, 0]);
       // visière arrondie, légèrement incurvée
       const vz = back ? -1 : 1;
-      const base = front(0.52, 0.85 * vz, 0.02);
+      const base = front(back ? 0.34 : 0.52, (back ? 0.94 : 0.85) * vz, 0.02);
       const brim = new THREE.CylinderGeometry(0.082, 0.082, 0.008, 24, 1, false, -Math.PI / 2, Math.PI);
       const bp = brim.attributes.position;
       for (let i = 0; i < bp.count; i++) { const x = bp.getX(i); bp.setY(i, bp.getY(i) - x * x * 1.2); }
@@ -464,6 +465,7 @@ hairCard: hairMaterial(new THREE.Color(a.hair).multiplyScalar(1.1)),
     // regard : petites saccades, suit la balle ou l'interlocuteur avant la tête
     this._sacIn = (this._sacIn ?? 0) - dt;
     if (this._sacIn <= 0) { this._sacIn = 0.35 + Math.random() * 1.5; this._sac = [(Math.random() - 0.5) * 0.16, (Math.random() - 0.5) * 0.08]; }
+    this._sac ??= [0, 0];
     const ey = clamp((s.look || 0) - this.chest.rotation.y - this.lookYaw, -0.45, 0.45) + this._sac[0], ex = clamp(-(this._hd || 0) * 0.3 + this._sac[1], -0.25, 0.25), q = 1 - Math.exp(-dt * 30);
     this._ey = (this._ey || 0) + (ey - (this._ey || 0)) * q; this._ex = (this._ex || 0) + (ex - (this._ex || 0)) * q;
     for (const e of this.eyes) e.rotation.set(this._ex, this._ey, 0);
@@ -559,8 +561,8 @@ hairCard: hairMaterial(new THREE.Color(a.hair).multiplyScalar(1.1)),
       if (s.speed < 0.3 && s.pose) {
         const t = this.phase2 = (this.phase2 || 0) + dt;
         if (s.pose === 'hips') { P.LH.set(0.2, -0.2, -0.04); P.H.set(-0.21, -0.22, -0.02); }
-        else if (s.pose === 'phone') { P.LH.set(0.09, 0.42, 0.03); }
-        else if (s.pose === 'drink') { const sip = Math.max(0, Math.sin(t * 0.9)) ** 6; P.LH.set(0.12 - 0.06 * sip, -0.12 + 0.52 * sip, 0.2 + 0.02 * sip); }
+        else if (s.pose === 'phone') { if (Math.sin(t * 0.13 + (this.sty?.finish || 0) * 40) > 0.1) { P.LH.set(0.115, 0.3, 0.13); P.pole = POLE_PHONE; P.roll = -0.5; } else { P.LH.set(0.05, -0.02, 0.27); P.H.set(-0.05, -0.1, 0.24); P.nod = 0.42; } }   // au téléphone, ou en train d'écrire un message
+        else if (s.pose === 'drink') { const sip = Math.max(0, Math.sin(t * 0.9)) ** 6; P.LH.set(0.12 - 0.06 * sip, -0.12 + 0.385 * sip, 0.2 + 0.03 * sip); }
         else if (s.pose === 'chat') { P.H.set(-0.22, -0.2 + 0.12 * Math.max(0, Math.sin(t * 2.3)), 0.18); P.LH.set(0.22, -0.25 + 0.1 * Math.max(0, Math.sin(t * 1.7 + 1)), 0.16); }
         else if (s.pose === 'arms') { P.LH.set(0.04, -0.08, 0.16); P.H.set(-0.04, -0.06, 0.17); }
         else if (s.pose === 'photoL' || s.pose === 'photoR') {
@@ -659,7 +661,7 @@ hairCard: hairMaterial(new THREE.Color(a.hair).multiplyScalar(1.1)),
     ik.twist += (P.twist - ik.twist) * kk * 0.8; ik.hips += (P.hips - ik.hips) * kk * 0.7; ik.lean += (P.lean - ik.lean) * (1 - Math.exp(-dt * 10));
     const over = st.kind === 'over' && st.mode !== 'idle';
     poseRacketArm(this, ik.H, ik.D, ik.F, over ? POLE_OVER : POLE_R, snap ? 1 - Math.exp(-dt * 40) : 1 - Math.exp(-dt * 14));
-    poseFreeArm(this.lShoulder, this.lElbow, this.lTwist, this.lHand, this.lShoulder.position, ik.LH, POLE_L, false, s.wristL || 0, s.rollL || 0);
+    poseFreeArm(this.lShoulder, this.lElbow, this.lTwist, this.lHand, this.lShoulder.position, ik.LH, P.pole || POLE_L, false, s.wristL || 0, s.rollL ?? P.roll ?? 0);
     // doigts : refermés sur le manche ou sur un objet, poing serré, ou détendus
     { const h = this.hands, set = (n, v) => { h.w[h.i[n]] += (v - h.w[h.i[n]]) * (1 - Math.exp(-dt * 12)); };
       const fist = mood === 'joy' && (mv === 'fist' || mv === 'vamos') ? 1 : 0, press = s.pose === 'press' || s.pose === 'rope';
@@ -706,7 +708,7 @@ hairCard: hairMaterial(new THREE.Color(a.hair).multiplyScalar(1.1)),
     // tête basse après un point perdu, relevée après un point gagné
     const HD = { sky: -0.35, point: -0.38, knees: 0.15, head: 0.2, tap: 0.45, vamos: 0.1, clap: -0.05 };
     const hdT = this.moodT > 0 ? (HD[this.moodVar] ?? (this.mood === 'sad' ? 0.38 : -0.15)) : this._fid === 'strings' ? 0.3 : 0;
-    this._hd = (this._hd || 0) + (hdT - (this._hd || 0)) * (1 - Math.exp(-dt * 5));
+    this._hd = (this._hd || 0) + (hdT + (P.nod || 0) - (this._hd || 0)) * (1 - Math.exp(-dt * 5));
     this.head.rotation.x += this._hd;
     this.neck.quaternion.identity().slerp(this.head.quaternion, 0.5);
     this.animFace(dt, s);

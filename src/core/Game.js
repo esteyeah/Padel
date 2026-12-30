@@ -8,6 +8,7 @@
 //  Architecture "prête pour le réseau" : la simulation (step) ne dépend que des
 //  intentions des contrôleurs ; le rendu (frame) est séparé.
 // ============================================================================
+import { collectSeats, nearestSeat, sitDown, updateSit, sitCamera } from './Sitting.js';
 import * as THREE from 'three';
 import { FIXED_DT, COURT, DIFFICULTY, PROFILES, flatStats, clamp } from '../config.js';
 import { Ball } from '../entities/Ball.js';
@@ -979,6 +980,13 @@ export class Game {
       }
       if (R.build) { R.props = R.build(this.scene); }
       R.col = this.roamColliders();
+      R.seats = collectSeats(this.scene);
+      // ceux qui préfèrent s'asseoir prennent le siège libre le plus proche
+      for (const ac of this.actors || []) {
+        const a = R.acts?.[ac.id] || {}; if (!a.sit) continue;
+        const at = a.sitAt || ac.home, s = R.seats.filter((q) => !q.by).map((q) => [Math.hypot(q.x - at.x, q.z - at.z), q]).sort((x, y) => x[0] - y[0])[0];
+        if (s && s[0] < (a.sitR || 9)) { ac.seat = s[1]; s[1].by = ac.id; ac.pos.x = s[1].x; ac.pos.z = s[1].z; ac.avatar._gait && (ac.avatar._gait.sit = 1); }
+      }
       R.rc = new THREE.Raycaster();
       R.y = 0;
     }
@@ -992,6 +1000,20 @@ export class Game {
     if (R.pet) {
       if (inp.pressed.START) { R.pet.dispose(); R.pet = null; for (const o of R.petDeco || []) o.visible = true; this.hud.hint(''); this.hud.setPower(null); }
       else { R.pet.update(dt, inp); R.pet.animate(dt); this.roamNpcs(dt, true); for (const m of R.matches) m.update(dt); this.hud.update(dt); return; }
+    }
+    // assis : la marche est suspendue
+    if (R.sit) {
+      if (inp.pressed.START) { this.endRoam(); return; }
+      const nb = updateSit(this, dt); sitCamera(this, dt);
+      for (const m of R.matches) m.update(dt);
+      this.roamNpcs(dt, false);
+      this.effects.setReticle(0, 0, false); this.effects.setPlayerRing(null); this.hud.update(dt);
+      if (R.sit?.st === 'sit' && R.sit.t > 0.8) {
+        const kb = this.input.padType === 'keyboard';
+        this.hud.hint(`${kb ? 'K' : 'A'} : ${nb ? `discuter avec ${nb.label || nb.id}` : 'souffler un peu'} · bouger pour se lever`);
+        if (inp.pressed.A) this.sitMenu(nb);
+      } else this.hud.hint('');
+      return;
     }
     if (inp.pressed.START || inp.menu.back) { this.endRoam(); return; }
     R.yaw = (R.yaw ?? R.startYaw ?? 0) - (inp.aim.x || 0) * dt * 2.4;
@@ -1048,8 +1070,10 @@ export class Game {
     let action = null;
     const key = this.input.padType === 'keyboard' ? 'K' : 'A';
     const spot = (R.spots || []).find((q) => Math.hypot(p.x - q.x, p.z - q.z) < (q.r || 1.6));
+    const chairNear = nearestSeat(R, p);
     if (near) action = { label: `parler à ${near.label || near.id}`, run: () => this.roamTalk(near) };
     else if (spot) action = { label: spot.label, run: () => spot.run(this) };
+    else if (chairNear) action = { label: `s'asseoir (${chairNear.kind})`, run: () => sitDown(R, chairNear) };
     else if (R.petanque && Math.abs(p.x - R.petanque.x) < R.petanque.w / 2 + 1.2 && Math.abs(p.z - R.petanque.z) < R.petanque.l / 2 + 1.2) action = { label: 'jouer à la pétanque', run: () => this.roamLines(R.petanqueLines?.() || []) };
     else {
       const m = R.matches.find((q) => q.contains(p.x, p.z, 3.5) && !q.contains(p.x, p.z, -0.5));
@@ -1085,10 +1109,21 @@ export class Game {
     let near = null, best = 1.9;
     for (const ac of this.actors || []) {
       if (frozen && this.roam.pet && (ac === this.roam.pet.opp)) continue;
-      if (C && Math.hypot(ac.pos.x - C[0], ac.pos.z - C[1]) < 2.2) continue;
+      if (C && !ac.seat && Math.hypot(ac.pos.x - C[0], ac.pos.z - C[1]) < 2.2) continue;
       const dx = p.x - ac.pos.x, dz = p.z - ac.pos.z, d = Math.hypot(dx, dz);
-      let speed = 0, yaw = ac.baseYaw, swing = null, pose = null, talking = false;
+      let speed = 0, yaw = ac.baseYaw, swing = null, pose = null, talking = false, look = 0;
       ac.wt -= dt;
+      if (ac.seat) {
+        // assis : seul le regard se tourne vers nous ou vers son voisin
+        const s = ac.seat, o = d < 3 ? p : ac.faceTo && this.actors.find((x) => x.id === ac.faceTo)?.pos, act = ac.act;
+        if (o) { look = Math.atan2(o.x - s.x, o.z - s.z) - s.yaw; while (look > Math.PI) look -= Math.PI * 2; while (look < -Math.PI) look += Math.PI * 2; look = Math.max(-1.05, Math.min(1.05, look)); }
+        const cs = this.cutscene; talking = cs ? cs.who === ac && cs.t < (cs.talkFor || 0) : act === 'chat' && Math.sin(this.time * 0.6 + ac.home.x) > 0;
+        pose = cs && talking ? 'chat' : act === 'drink' ? 'drink' : act === 'phone' ? 'phone' : act === 'chat' ? (talking ? 'chat' : s.table ? 'table' : null) : s.table ? 'table' : Math.sin(this.time * 0.07 + ac.home.z) > 0.3 ? 'elbows' : null;
+        ac.avatar.talking = talking; ac.avatar.root.position.set(s.x, s.y, s.z);
+        ac.avatar.animate(dt, { speed: 0, fwd: 0, side: 0, yaw: s.yaw, look, ready: false, armed: null, swing: null, casual: true, pose, seat: s.h, rest: s.rest });
+        if (d < best && !frozen) { best = d; near = ac; }
+        continue;
+      }
       if (d < 2.6 && !frozen) yaw = Math.atan2(dx, dz);                       // tu t'approches : on te regarde
       else if (ac.act === 'wander' && ac.wp) {
         // marche tranquille d'un point à l'autre, pause, puis repart
@@ -1115,6 +1150,13 @@ export class Game {
       if (d < best && !frozen) { best = d; near = ac; }
     }
     return near;
+  }
+
+  /** Assis : discuter avec son voisin, souffler, regarder autour de soi. */
+  sitMenu(nb) {
+    const R = this.roam; if (nb) { this.roamTalk(nb); return; }
+    const lines = R.rest?.(R.sit.s) || [{ side: 1, label: this.players[0].name, text: 'On est bien, là.' }];
+    this.roamLines(lines);
   }
 
   /** Conversation pendant la promenade (avec choix possibles ; une activité peut suivre). */
@@ -1279,15 +1321,28 @@ export class Game {
     };
     const wave = (q) => (cs.waving === q ? { kind: 'over', charge: 0.35 + 0.3 * Math.sin(cs.t * 9) } : q._touch ? { kind: 'fore', charge: 0.05 } : null);
     for (const q of [...this.players, ...(this.actors || [])]) q.avatar.talking = q === p && cs.t < (cs.talkFor || 0);
+    const calm = !!this.roam || !!C;     // hors du terrain : posture de tous les jours
+    const listen = (q) => [null, 'arms', 'hips', null][Math.floor((q.avatar.sty?.finish || 0) * 40) % 4];
+    const act = (q, base, sway) => {
+      if (q.seat) { // assis autour d'une table : on tourne seulement la tête vers celui qui parle
+        const S = q.seat, o = q === p || !p ? (q === me0 ? (this.actors?.[0] || this.players[1]) : me0) : p;
+        let look = o ? Math.atan2(o.pos.x - S.x, o.pos.z - S.z) - S.yaw : 0; while (look > Math.PI) look -= Math.PI * 2; while (look < -Math.PI) look += Math.PI * 2;
+        q.avatar.root.position.set(S.x, S.y, S.z);
+        q.avatar.animate(dt, { speed: 0, fwd: 0, side: 0, yaw: S.yaw, look: Math.max(-1, Math.min(1, look)), ready: false, armed: null, swing: null, casual: true, seat: S.h, rest: S.rest, pose: q === p && q.avatar.talking ? 'chat' : S.table ? 'table' : null });
+        return;
+      }
+      q.avatar.animate(dt, { speed: walking, fwd: walking, side: 0, yaw: yawOf(q, base, sway), look: 0, ready: false, armed: wave(q), swing: null, casual: calm, pose: calm ? (q === p && q.avatar.talking ? 'chat' : q.avatar.racket.visible ? null : listen(q)) : null });
+    };
     for (const q of this.players) {
-      q.avatar.animate(dt, { speed: walking, fwd: walking, side: 0, yaw: yawOf(q, q.side > 0 ? Math.PI : 0, q === p ? Math.sin(cs.t * 1.3) * 0.15 : 0), look: 0, ready: false, armed: wave(q), swing: null, casual: !!this.roam, pose: this.roam && q === p ? 'chat' : null });
+      if (this.roam?.sit && q === me0) { updateSit(this, dt, true); continue; }
+      act(q, q.side > 0 ? Math.PI : 0, q === p ? Math.sin(cs.t * 1.3) * 0.15 : 0);
     }
     // en promenade, seuls ceux qui participent à la discussion se tournent vers elle ; les autres continuent leur vie
     if (this.roam) this.roamNpcs(dt, true, C);
     for (const ac of this.actors || []) {
       const inScene = !this.roam || !C || Math.hypot(ac.pos.x - C[0], ac.pos.z - C[1]) < 2.2;
-      if (!inScene) continue;
-      ac.avatar.animate(dt, { speed: walking, fwd: walking, side: 0, yaw: yawOf(ac, ac.side > 0 ? Math.PI : 0, ac === p ? Math.sin(cs.t * 1.1) * 0.2 : 0), look: 0, ready: false, armed: wave(ac), swing: null, casual: !!this.roam, pose: this.roam && ac === p ? 'chat' : null });
+      if (!inScene || (this.roam && ac.seat)) continue;
+      act(ac, ac.side > 0 ? Math.PI : 0, ac === p ? Math.sin(cs.t * 1.1) * 0.2 : 0);
     }
     for (const m of this.roam?.matches || []) m.update(dt);
     this.render(dt);
@@ -1303,11 +1358,18 @@ export class Game {
       const k = cs.cp ? 1 - Math.exp(-dt * 3) : 1;
       cs.cp ??= cam.position.clone();
       const SY = this.opts.sceneY || 0;
-      cs.cp.x += (tx - cs.cp.x) * k; cs.cp.y += (1.75 + SY - cs.cp.y) * k; cs.cp.z += (tz - cs.cp.z) * k;
+      // assis : la caméra descend à hauteur de visage ; jamais derrière un mur
+      const sitting = p.seat || (this.roam?.sit && p === me0 ? this.roam.sit.s : null), hy = sitting ? sitting.h + 0.74 : 1.5, PY = sitting ? sitting.y : SY;
+      if (this.roam?.rc && this.roam.col) {
+        const h0 = new THREE.Vector3(p.pos.x, PY + hy, p.pos.z), dv = new THREE.Vector3(tx, PY + hy + 0.2, tz).sub(h0), l = dv.length();
+        this.roam.rc.set(h0, dv.normalize()); this.roam.rc.far = l + 0.15; const hit = this.roam.rc.intersectObjects(this.roam.col, false).find((q) => q.distance > 0.45);
+        if (hit) { const d = Math.max(0.7, hit.distance - 0.2); tx = h0.x + dv.x * d; tz = h0.z + dv.z * d; }
+      }
+      cs.cp.x += (tx - cs.cp.x) * k; cs.cp.y += (PY + hy + (sitting ? 0.18 : 0.22) - cs.cp.y) * k; cs.cp.z += (tz - cs.cp.z) * k;
       cam.position.copy(cs.cp);
-      cam.lookAt(p.pos.x, 1.45 + SY, p.pos.z);
+      cam.lookAt(p.pos.x, PY + hy - 0.04, p.pos.z);
       // HD : mise au point sur celui qui parle (le reste du décor est légèrement flou)
-      this.r3d.setFocus?.(Math.hypot(cam.position.x - p.pos.x, cam.position.y - 1.45 - SY, cam.position.z - p.pos.z));
+      this.r3d.setFocus?.(Math.hypot(cam.position.x - p.pos.x, cam.position.y - PY - hy, cam.position.z - p.pos.z));
       this.cameraRig.pos.copy(cam.position);
     }
   }

@@ -2,6 +2,7 @@
 //  Mode Aventure : deux emplacements de sauvegarde, déroulé des étapes,
 //  écrans (dans le menu principal), cinématiques et matchs dans le jeu.
 // ============================================================================
+import { seatAround } from '../core/Sitting.js';
 import { STEPS, PEOPLE, START_REL, CHAPTERS, chapterOf, ENDINGS, NAME } from './Story.js';
 import { GUESTS } from './Story2.js';
 import { DRILLS } from '../core/Drills.js';
@@ -277,6 +278,8 @@ export class AdventureUI {
       });
       g.opts.sceneY = Y;
       g.opts.sceneCenter = [cx, cz]; g.opts.sceneR = R;
+      // à la buvette ou en terrasse, on s'installe autour d'une table
+      if ((st.spot === 'bar' || st.sit) && !st.bus && !st.stand) { const t = seatAround(g.scene, people, cx, cz); if (t) { g.opts.sceneCenter = [t.x, t.z]; g.opts.sceneY = t.y; g.opts.sceneR = 0.7; } }
     }
     if (st.noRacket) g.players[0].avatar.racket.visible = false;   // on n'a pas encore de raquette
     if (st.bus && sp) {

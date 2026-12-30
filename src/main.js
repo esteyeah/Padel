@@ -165,7 +165,7 @@ else if (params.has('career')) { menu.hide(); career.open(); }
 let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
   // une erreur dans une image ne doit jamais arrêter la boucle (sinon plus rien ne répond)
   try { frame(dt); } catch (err) { console.error(err); }

@@ -33,6 +33,8 @@ export function strandTexture() {
 export function hairMaterial(color, { cards = true } = {}) {
   const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.75, specularIntensity: 0.12, side: THREE.DoubleSide, vertexColors: cards, alphaMap: cards ? strandTexture() : null, alphaTest: cards ? 0.35 : 0, alphaToCoverage: false, envMapIntensity: 0.35 });
   m.onBeforeCompile = (sh) => {
+    // de loin, les brins sont plus fins qu'un pixel : on garde la même densité apparente (sinon la chevelure se mouchette)
+    if (cards) sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `{ vec2 hx = dFdx( vAlphaMapUv ) * 256.0, hy = dFdy( vAlphaMapUv ) * 256.0; float hl = 0.5 * log2( max( max( dot( hx, hx ), dot( hy, hy ) ), 1.0 ) ); diffuseColor.a *= 1.0 + hl * 0.55; }\n#include <alphatest_fragment>`);
     sh.vertexShader = `attribute vec3 aDir;\nvarying vec3 vDir; varying float vShade;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n vDir = normalize(normalMatrix * aDir); vShade = fract(sin(dot(floor(position * 120.0), vec3(12.98, 78.2, 37.7))) * 43758.5);');
     sh.fragmentShader = `varying vec3 vDir; varying float vShade;\n${sh.fragmentShader}`
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;\n vec3 hairT = normalize(vDir);')

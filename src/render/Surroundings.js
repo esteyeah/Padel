@@ -7,6 +7,7 @@
 //  Tout est procédural ; la plupart des éléments sont fusionnés ou instanciés
 //  pour garder un nombre d'appels de dessin raisonnable.
 // ============================================================================
+import { benchSeats } from './Furniture.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -471,6 +472,7 @@ export function buildSurroundings(root, renderer, { lampMat, wireMap, turfMap, s
   }
   metal.push(at(new THREE.CylinderGeometry(0.18, 0.18, 0.5, 12), -(HW + 1.25), 0.25, 0));
   root.add(mesh(wood, benchWood, { shadow: true }), mesh(metal, benchMetal, { shadow: true }));
+  for (const z of [-1.6, 1.6]) benchSeats(root, -(HW + 1.18), z, Math.PI / 2, 1.8, 0.49);
 
   // ---- haies
   for (const z of [HL + 6, -(HL + 10.6)]) root.add(hedge(46, 1.3, 1.1, 0, 0.65, z));

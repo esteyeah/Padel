@@ -26,6 +26,8 @@ export const ZONES = {
   horseshoe: (d) => d.z > 0.62 && ((d.y < -0.25 && d.y > -0.4 && Math.abs(d.x) < 0.3 - (d.y + 0.3) * 0.6) || (Math.abs(d.x) > 0.2 && Math.abs(d.x) < 0.32 && d.y < -0.3 && d.y > -0.78)),
   pencil: (d) => d.z > 0.8 && Math.abs(d.x) < 0.24 && d.y < -0.27 && d.y > -0.36,
   cap: (d) => d.y > 0.24 + 0.28 * smooth(0.3, 0.9, d.z) - 0.25 * smooth(-0.2, -0.8, d.z),
+  // casquette à l'envers : dégage le front, la visière descend sur la nuque
+  capback: (d) => d.y > 0.3 + 0.24 * smooth(0.3, 0.9, d.z) - 0.02 * smooth(-0.2, -0.8, d.z),
   band: (d) => d.y > 0.42 + 0.1 * d.z && d.y < 0.58 + 0.1 * d.z,
 };
 

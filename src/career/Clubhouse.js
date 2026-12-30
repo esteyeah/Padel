@@ -63,7 +63,7 @@ export function startClubhouse(ui) {
     [7.6, 1.0, 'se regarder dans le miroir (apparence)', (g) => g.endRoam(() => ui.act('look'))],
     [-10.6, 12.3, 'admirer les vitrines à trophées', go('trophies')],
     [-8, 13.7, 'regarder ton plus beau trophée', go('trophies')],
-    [0, 12.8, 's\'asseoir face au bureau : staff', go('staff')],
+    [1.35, 12.9, 'consulter le dossier du staff', go('staff')],
     [-2.9, 14.8, 'ouvrir les classeurs : gérer le club', go('club')],
     [1.5, 15.1, 'consulter le classement mondial', go('ranking')],
     [7.6, 13.7, 'faire du développé aux haltères (Force)', gym('press', 7.6, 14.6, 0, [9.6, 1.75, 12.8], [7.6, 1.3, 14.6])],
@@ -124,19 +124,19 @@ export function startClubhouse(ui) {
   const people = [
     P('barman', 'Dédé, le barman', gen(0), -0.7, 7.7, 'drink'),
     P('cashier', 'La vendeuse', gen(1), -5.4, 7.3, 'phone'),
-    P('partner', s.partner.name, npcSpec(s.partner, 'blue', 0, true), 9.6, 4.0, 'chat', { faceTo: 'm_lock' }),
-    P('m_lock', 'Un joueur du club', gen(2), 8.5, 4.0, 'chat', { faceTo: 'partner' }),
+    P('partner', s.partner.name, npcSpec(s.partner, 'blue', 0, true), 9.6, 4.0, 'chat', { faceTo: 'm_lock', sit: W(9.2, 2.7) }),
+    P('m_lock', 'Un joueur du club', gen(2), 8.5, 4.0, 'chat', { faceTo: 'partner', sit: W(8.2, 2.7) }),
     P('coach', c.hasStaff('coach') ? 'Coach Roméo (ton coach)' : 'Coach Roméo', npcSpec(COACH, 'black', 0, true), 7, 10.4, 'wander', { wander: W(10.0, 13.8) }),
     P('m_gym', 'Une joueuse à l\'entraînement', gen(3), 10.9, 14.7, 'arms'),
-    P('m_bar1', 'Un habitué', gen(4), -2.4, 2.65, 'chat', { faceTo: 'm_bar2' }),
-    P('m_bar2', 'Une habituée', gen(5), -2.4, 1.35, 'chat', { faceTo: 'm_bar1' }),
-    P('m_bar3', 'Un supporter', gen(6), 2.4, 2.65, 'drink'),
-    P('m_bar4', 'Un membre du club', gen(7), 1.2, 5.6, 'phone'),
+    P('m_bar1', 'Un habitué', gen(4), -2.4, 2.65, 'chat', { faceTo: 'm_bar2', sit: W(-2.9, 3.8) }),
+    P('m_bar2', 'Une habituée', gen(5), -2.4, 1.35, 'chat', { faceTo: 'm_bar1', sit: W(-1.8, 4.4) }),
+    P('m_bar3', 'Un supporter', gen(6), 2.4, 2.65, 'drink', { sit: W(0.25, 6.15) }),
+    P('m_bar4', 'Un membre du club', gen(7), 1.2, 5.6, 'phone', { sit: W(3.3, 5.1) }),
     P('m_tro', 'Un visiteur', gen(8), -8.9, 12.0, 'arms'),
-    P('secretary', 'La secrétaire du club', gen(9), -1.3, 14.6, 'phone'),
+    P('secretary', 'La secrétaire du club', gen(9), -1.3, 14.6, 'idle', { sit: W(0, 14.5) }),
   ];
 
-  const acts = Object.fromEntries(people.map((p) => [p.id, { act: p.act, faceTo: p.faceTo || null, wander: p.wander || null }]));
+  const acts = Object.fromEntries(people.map((p) => [p.id, { act: p.act, faceTo: p.faceTo || null, wander: p.wander || null, sit: !!p.sit, sitAt: p.sit || null, sitR: 2 }]));
   const actors = people.map((p, i) => ({ id: p.id, label: p.label, side: 1, x: p.x, z: p.z, yaw: i * 1.7, appearance: { ...p.spec.appearance, name: p.spec.name } }));
   const talk = (id) => {
     const lab = people.find((p) => p.id === id)?.label || id;

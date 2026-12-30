@@ -118,8 +118,9 @@ export class HUD {
     const focus = document.hasFocus();
     if (focus !== this._focus) { this._focus = focus; this._ver = -1; }
     const type = this.input.padType;
-    if (this.input.version === this._ver && type === this._padType) return;
-    this._padType = type;
+    const walk = document.body.classList.contains('roaming');     // promenade : d'autres commandes que pendant un match
+    if (this.input.version === this._ver && type === this._padType && walk === this._walk) return;
+    this._padType = type; this._walk = walk;
     this._ver = this.input.version;
     const names = { xbox: 'Manette Xbox', playstation: 'Manette PlayStation', generic: 'Manette', keyboard: 'Clavier' };
     this.padEl.innerHTML = !focus ? '<span class="dot"></span>Cliquez dans le jeu pour réactiver la manette et le clavier'
@@ -140,6 +141,9 @@ export class HUD {
       <div>${k(L.VIEW)} caméra</div>
       <div>${k(L.SPRINT)} sprint</div>
       <div class="dim">Maintenir = puissance · ${k(L.START)} pause</div>`;
+    if (walk) this.controlsEl.innerHTML = `
+      <div>${k(L.move)} marcher</div><div>${k(L.aim)} regarder autour</div><div>${k(L.SPRINT)} courir</div>
+      <div>${k(L.A)} parler · s'asseoir · utiliser</div><div class="dim">${k(L.START)} quitter la promenade</div>`;
     const kb = type === 'keyboard';
     const menuL = { A: kb ? 'Entrée' : this.input.buttonName(0), B: kb ? 'Échap' : this.input.buttonName(1) };
     document.querySelectorAll('[data-menu]').forEach((el) => { el.textContent = menuL[el.dataset.menu]; });

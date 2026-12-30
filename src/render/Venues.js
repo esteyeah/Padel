@@ -9,6 +9,7 @@
 //   national   centre national : tribunes sur trois côtés, écrans
 //   pro        arena du circuit mondial : stade fermé, rampes de lumière
 // ============================================================================
+import { seat, bistro, benchSeats, bake } from './Furniture.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -731,7 +732,7 @@ function decorMunicipal(out, renderer) {
   fete(out, renderer, -14, -24, 0, 0, 'FÊTE DU PADEL');
   // banc + quelques spectateurs
   out.group.add(mesh([at(new THREE.BoxGeometry(0.45, 0.45, 3.5), -(HW + 2.6), 0.225, -7)], new THREE.MeshStandardMaterial({ color: 0x8a6542, roughness: 0.8 }), { shadow: true }));
-  for (let i = 0; i < 4; i++) if (Math.random() < 0.8) out.crowdSeats.push({ x: -(HW + 2.6), y: 0.03, z: -8.4 + i * 0.85, ry: Math.PI / 2 });
+  benchSeats(out.group, -(HW + 2.58), -7, Math.PI / 2, 3.4, 0.45);
   horizon(out, { r0: 50, r1: 90, n: 40 });
 }
 
@@ -830,6 +831,7 @@ function ceyresteDetails(out, renderer, DEPTH) {
     for (let i = 0; i < 5; i++) slats.push(at(new THREE.BoxGeometry(1.9, 0.07, 0.035), 0, 0.58 + i * 0.09, -0.27, -0.18));
     for (const sx of [-0.85, 0.85]) slats.push(at(new THREE.BoxGeometry(0.05, 0.45, 0.05), sx, 0.22, 0.15), at(new THREE.BoxGeometry(0.05, 0.9, 0.05), sx, 0.45, -0.25, -0.18));
     b.add(mesh(slats, white, { shadow: true }));
+    benchSeats(b, 0, -0.02, 0, 1.9, 0.47);
     return b;
   };
   bench(low, PX - 2.8, PZ, Math.PI / 2);
@@ -925,8 +927,10 @@ function decorPrestige(out, renderer) {
   out.group.add(mesh([at(new THREE.BoxGeometry(24, 0.5, 11), lx, 4.25, lz)], new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.5 }), { shadow: true }));
   out.group.add(mesh([at(new THREE.BoxGeometry(24.1, 0.1, 11.1), lx, 4.02, lz)], gold));
   sign(out, renderer, 'CLUB HOUSE · LOUNGE', [['#0d1b2a', '#1b263b'], '#ffffff', '#d4a72c'], 7, lx, 4.9, lz + 5.6, 0);
+  const bisP = new THREE.Group(); out.group.add(bisP);
   const umb = [], poles = [];
-  for (let i = 0; i < 5; i++) { const ux = lx - 8 + i * 4, uz = lz + 8; umb.push(at(new THREE.ConeGeometry(1.4, 0.5, 12), ux, 2.4, uz)); poles.push(at(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 6), ux, 1.15, uz)); for (const dz of [-0.7, 0.7]) if (Math.random() < 0.7) out.crowdSeats.push({ x: ux, y: 0.03, z: uz + dz, ry: dz > 0 ? Math.PI : 0 }); }
+  for (let i = 0; i < 5; i++) { const ux = lx - 8 + i * 4, uz = lz + 8; umb.push(at(new THREE.ConeGeometry(1.4, 0.5, 12), ux, 2.4, uz)); poles.push(at(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 6), ux, 1.15, uz)); bistro(bisP, ux, uz, { n: 3, ry: i * 0.8, color: 0xf2efe8 }); }
+  bake(bisP);
   out.group.add(mesh(umb, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), { shadow: true }), mesh(poles, gold));
   // voiles d'ombrage tendues au-dessus des courts annexes
   const sail = new THREE.MeshStandardMaterial({ color: 0xfbfaf6, roughness: 0.8, side: THREE.DoubleSide });
@@ -1052,6 +1056,7 @@ function decorLaCiotat(out, renderer) {
   for (const [bx, bz] of [[-13.3, -4], [-13.3, 4], [14.2, -22], [-13.3, -22], [-13.3, 22]]) {
     benchGeo.push(at(new THREE.BoxGeometry(0.5, 0.06, 1.8), bx, 0.45, bz), at(new THREE.BoxGeometry(0.08, 0.45, 1.8), bx - 0.22, 0.7, bz));
     for (const sz of [-0.8, 0.8]) benchGeo.push(at(new THREE.BoxGeometry(0.45, 0.45, 0.06), bx, 0.22, bz + sz));
+    benchSeats(out.group, bx, bz, Math.PI / 2, 1.8, 0.48);
   }
   out.group.add(mesh(benchGeo, white, { shadow: true }));
 
@@ -1067,6 +1072,7 @@ function decorLaCiotat(out, renderer) {
     if (i < steps - 1 && i % 1 === 0) for (let k = 0; k < 22; k++) if (Math.random() < 0.18) out.crowdSeats.push({ x: x, y: h + 0.02, z: -13.5 + k + 0.5, ry: -Math.PI / 2 });
   }
   out.group.add(mesh(st, conc, { shadow: true }), mesh(tr, tread));
+  for (let i = 1; i < steps - 1; i += 2) for (let k = 0; k < 6; k++) seat(out.group, TX0 + i * run + 0.18, i * rise + 0.04, -12 + k * 3.4 + (i % 4), -Math.PI / 2, rise + 0.02, { kind: 'gradin' });
   // escalier étroit avec rampe blanche, au bout de la tribune
   const stair = [], rail = [];
   for (let i = 0; i < steps * 2; i++) { const x = TX0 + i * run / 2 + run / 4, h = (i + 1) * rise / 2; stair.push(at(new THREE.BoxGeometry(run / 2, h, 2.2), x, h / 2, 9.3)); }
@@ -1096,13 +1102,9 @@ function decorLaCiotat(out, renderer) {
   terr.add(mesh([at(new THREE.BoxGeometry(5.6, 0.08, 18), 0, 3.0, 0, 0, 0, -0.06)], new THREE.MeshStandardMaterial({ color: 0xe6d3b0, roughness: 0.8, side: THREE.DoubleSide }), { shadow: true }));
   terr.add(mesh([-8.6, -4.3, 0, 4.3, 8.6].map((z) => at(new THREE.CylinderGeometry(0.05, 0.05, 2.9, 8), -2.6, 1.45, z)), white));
   flat({ ...out, group: terr }, 5.6, 18, 0, 0, 0xc9b08a, 0.02, TX.photoTex('brown_planks_05', 3, 9));
-  const tables = [];
-  for (let i = 0; i < 5; i++) {
-    const tz = -7 + i * 3.5;
-    tables.push(at(new THREE.CylinderGeometry(0.4, 0.4, 0.04, 14), 0.4, 0.74, tz), at(new THREE.CylinderGeometry(0.04, 0.04, 0.72, 6), 0.4, 0.36, tz));
-    for (const dz of [-0.6, 0.6]) if (Math.random() < 0.7) out.crowdSeats.push({ x: plat0 + 4, y: UP + 0.03, floor: UP, z: -2 + tz + dz, ry: dz > 0 ? Math.PI : 0 });
-  }
-  terr.add(mesh(tables, new THREE.MeshStandardMaterial({ color: 0x3a2d22, roughness: 0.6 }), { shadow: true }));
+  const bis = new THREE.Group(); terr.add(bis);
+  for (let i = 0; i < 5; i++) { const tz = -7 + i * 3.5; bistro(bis, 0.4, tz, { n: 3 + (i % 2), ry: i * 0.7, color: 0xb5562f }); if (i % 2) for (const dz of [-1.35, 1.35]) if (Math.random() < 0.6) out.crowdSeats.push({ x: plat0 + 4 + 1.3, y: UP + 0.03, floor: UP, z: -2 + tz + dz * 0.5, ry: -Math.PI / 2 }); }
+  bake(bis);
   sign(out, renderer, 'TENNIS CLUB · PADEL', [['#111214', '#26282c'], '#ffffff', '#ff8a50'], 6, plat0 + 8.45, UP + 2.6, -2, Math.PI / 2);
   sign(out, renderer, 'PADEL · RÉSERVATIONS AU CLUB-HOUSE', [['#111214', '#26282c'], '#ffffff', '#e0e0e0'], 6, plat0 + 0.35, UP + 1.35, -11, Math.PI / 2);
 
@@ -1225,13 +1227,15 @@ function decorCeyreste(out, renderer) {
   ch.children[0].material.color.set(0xdcb57c);
   sign(out, renderer, 'TENNIS PADEL CEYRESTE', [['#123f86', '#1f5fbf'], '#ffffff', '#f2c94c'], 7.5, -39.85, 2.4, 4.5, Math.PI / 2);
   // tables sur la terrasse
+  const bisC = new THREE.Group(); out.group.add(bisC);
   const tops = [], legs = [];
   for (let i = 0; i < 4; i++) {
     const x = i % 2 ? -30.5 : -33, z = 18 + i * 2.6;
     tops.push(at(new THREE.ConeGeometry(1.3, 0.45, 10), x, 2.4 - DEPTH, z));
-    legs.push(at(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 6), x, 1.15 - DEPTH, z), at(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 12), x, 0.74 - DEPTH, z));
-    for (const dz of [-0.7, 0.7]) if (Math.random() < 0.6) out.crowdSeats.push({ x, y: 0.05 - DEPTH, z: z + dz, ry: Math.PI / 2 });
+    legs.push(at(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 6), x, 1.15 - DEPTH, z));
+    bistro(bisC, x, z, { n: 4, ry: 0.3 + i * 0.5, y: -DEPTH, color: 0x2f6d5a });
   }
+  bake(bisC);
   out.group.add(mesh(tops, new THREE.MeshStandardMaterial({ color: 0xf3e3c3, roughness: 0.8 }), { shadow: true }));
   out.group.add(mesh(legs, new THREE.MeshStandardMaterial({ color: 0x2a2d33, metalness: 0.6, roughness: 0.4 })));
 
@@ -1585,7 +1589,8 @@ function decorHangar(out, renderer) {
     const stools = [];
     for (let i = 0; i < 5; i++) {
       stools.push(at(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 14), -2.4 + i * 1.2, 0.75, bz - F * 0.95), at(new THREE.CylinderGeometry(0.03, 0.05, 0.75, 6), -2.4 + i * 1.2, 0.37, bz - F * 0.95));
-      if (i !== 2) out.crowdSeats.push({ x: -2.4 + i * 1.2, y: 0.42, z: bz - F * 0.95, ry: F > 0 ? 0 : Math.PI });
+      if (i < 2) out.crowdSeats.push({ x: -2.4 + i * 1.2, y: 0.42, z: bz - F * 0.95, ry: F > 0 ? 0 : Math.PI });
+      else seat(out.group, -2.4 + i * 1.2, 0, bz - F * 0.95, F > 0 ? 0 : Math.PI, 0.775, { rest: 0.3, kind: 'tabouret' });
     }
     out.group.add(mesh(stools, new THREE.MeshStandardMaterial({ color: 0x22262c, metalness: 0.6, roughness: 0.4 })));
     // étagère à bouteilles, tireuses, verres, ardoise
@@ -1778,7 +1783,7 @@ function decorHangar(out, renderer) {
     const x = X0 + 0.05;
     // banquette contre le mur, à côté du sas
     out.group.add(mesh([at(new THREE.BoxGeometry(0.6, 0.42, 2.2), x + 0.4, 0.21, 10.2), at(new THREE.BoxGeometry(0.15, 0.7, 2.2), x + 0.12, 0.6, 10.2)], new THREE.MeshStandardMaterial({ color: 0x2f3e46, roughness: 0.85 }), { shadow: true }));
-    out.crowdSeats.push({ x: x + 0.45, y: 0.42, z: 10.6, ry: Math.PI / 2 });
+    benchSeats(out.group, x + 0.42, 10.2, Math.PI / 2, 2.0, 0.42, { kind: 'banquette' });
     // vitrine à trophées (verre + coupes dorées)
     const gold = new THREE.MeshStandardMaterial({ color: 0xd4a72c, metalness: 0.9, roughness: 0.25 });
     out.group.add(mesh([at(new THREE.BoxGeometry(0.5, 2, 1.8), x + 0.3, 1, 7.6)], new THREE.MeshStandardMaterial({ color: 0x1b1d22, roughness: 0.5 }), { shadow: true }));
